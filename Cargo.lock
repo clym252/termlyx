@@ -1083,7 +1083,7 @@ dependencies = [
 
 [[package]]
 name = "core-api"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "android-native-keyring-store",
  "apple-native-keyring-store",
@@ -1124,7 +1124,7 @@ dependencies = [
 
 [[package]]
 name = "core-crypto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -1191,7 +1191,7 @@ dependencies = [
 
 [[package]]
 name = "core-model"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "data-encoding",
  "secrecy",
@@ -1203,7 +1203,7 @@ dependencies = [
 
 [[package]]
 name = "core-proto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "core-model",
  "data-encoding",
@@ -1216,7 +1216,7 @@ dependencies = [
 
 [[package]]
 name = "core-ssh"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1238,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "core-store"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "core-crypto",
  "core-model",
@@ -1252,7 +1252,7 @@ dependencies = [
 
 [[package]]
 name = "core-sync"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "core-api",
  "core-crypto",
@@ -6857,7 +6857,7 @@ dependencies = [
 
 [[package]]
 name = "tether-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "bytes",
@@ -6896,7 +6896,7 @@ dependencies = [
 
 [[package]]
 name = "tether-server"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "argon2",
