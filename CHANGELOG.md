@@ -3,6 +3,37 @@
 Versions are plain `X.Y.Z`, the same on every platform. Termlyx is in beta
 while the version starts with 0.
 
+## 0.1.2 (2026-11-28)
+
+Security hardening for the app, the vault and the sync server. Update the
+sync server first: a 0.1.2 app joining an unpinned server with a short code
+asks for a server update when the server is older.
+
+- App: exporting a private key asks for the master password again. On
+  desktop the key is saved straight to a file (owner-only on Unix) and never
+  touches the clipboard; on phones and tablets the clipboard copy is cleared
+  after 60 seconds. The vault locks after 30 minutes away by default on
+  desktop too (a stored choice, Never included, is kept).
+  OSC 8 links from the remote are ignored instead of prompting.
+- Vault: the biometric enrollment state is bound to the device wrap. On
+  Unix, the data directory and vault files are owner-only.
+- Sync: an unpinned short code is bound to the address you typed, so a
+  look-alike server cannot relay it. Connection errors name the address and
+  the reason.
+- Server: per-vault storage quota (`TERMLYX_VAULT_QUOTA_MB`, default 256 MiB,
+  0 for no limit);
+  an account's own devices get through a username lockout; unknown usernames
+  are harder to tell apart at prelogin; a reused, replaced refresh token
+  revokes the device; refresh checks the token before taking the write lock.
+  A self-signed server refuses unpinned short-code proofs unless
+  `TERMLYX_BEHIND_PROXY` is set.
+- Self-hosting: the systemd unit and compose file sandbox the server, and the
+  released `compose.yml` pins the server image by digest.
+- Release: installers are also published as `Termlyx_universal.dmg` and
+  `Termlyx_x64-setup.exe`, so `releases/latest/download/` links always get
+  the newest version. The SBOM is built in its own read-only job.
+- Dependencies: axum-server 0.9.2, ssh2-config 0.9.0.
+
 ## 0.1.1 (2026-11-24)
 
 Security fix for sync. Update every device that syncs.
