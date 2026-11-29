@@ -27,7 +27,7 @@
     "qrcode-generator": "2.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-resizable-panels": "4.14.6"
+    "react-resizable-panels": "4.24.3"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
