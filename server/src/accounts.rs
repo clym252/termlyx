@@ -192,7 +192,10 @@ static HASH_SLOTS: Semaphore = Semaphore::const_new(MAX_CONCURRENT_HASHES);
 async fn take_slot(slots: &Semaphore, wait: Duration) -> ApiResult<SemaphorePermit<'_>> {
     match tokio::time::timeout(wait, slots.acquire()).await {
         Ok(Ok(permit)) => Ok(permit),
-        _ => Err(ApiError::new(ErrorCode::RateLimited, "server busy; try again in a moment")),
+        _ => Err(ApiError::new(
+            ErrorCode::RateLimited,
+            "server busy; try again in a moment",
+        )),
     }
 }
 
@@ -402,9 +405,13 @@ fn serves_host(st: &AppState, binding: &str) -> bool {
     let host = norm_host(host);
     let wildcard_parent = host.split_once('.').map(|(_, parent)| parent);
     host == "localhost"
-        || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
         || st.code_hosts.iter().any(|n| {
-            *n == host || n.strip_prefix("*.").is_some_and(|p| Some(p) == wildcard_parent)
+            *n == host
+                || n.strip_prefix("*.")
+                    .is_some_and(|p| Some(p) == wildcard_parent)
         })
 }
 
@@ -606,7 +613,9 @@ mod tests {
         let slots = Semaphore::new(2);
         let a = take_slot(&slots, Duration::from_millis(10)).await.unwrap();
         let _b = take_slot(&slots, Duration::from_millis(10)).await.unwrap();
-        let err = take_slot(&slots, Duration::from_millis(10)).await.unwrap_err();
+        let err = take_slot(&slots, Duration::from_millis(10))
+            .await
+            .unwrap_err();
         assert_eq!(err.code(), ErrorCode::RateLimited);
         assert_eq!(err.message(), "server busy; try again in a moment");
         drop(a);
@@ -663,13 +672,29 @@ mod tests {
         let key = vec![5u8; 32];
         let (hash, salt) = new_verifier(key.clone()).await.unwrap();
         assert_ne!(hash, key);
-        assert!(check_verifier(key.clone(), Some((hash.clone(), salt.clone()))).await.unwrap());
-        assert!(!check_verifier(vec![6u8; 32], Some((hash.clone(), salt.clone()))).await.unwrap());
+        assert!(
+            check_verifier(key.clone(), Some((hash.clone(), salt.clone())))
+                .await
+                .unwrap()
+        );
+        assert!(
+            !check_verifier(vec![6u8; 32], Some((hash.clone(), salt.clone())))
+                .await
+                .unwrap()
+        );
         // A different salt is a different hash.
-        assert!(!check_verifier(key.clone(), Some((hash, vec![1u8; 16]))).await.unwrap());
+        assert!(
+            !check_verifier(key.clone(), Some((hash, vec![1u8; 16])))
+                .await
+                .unwrap()
+        );
         // Nothing stored, or garbage stored: never a match.
         assert!(!check_verifier(key.clone(), None).await.unwrap());
-        assert!(!check_verifier(key, Some((vec![0; 32], vec![0; 3]))).await.unwrap());
+        assert!(
+            !check_verifier(key, Some((vec![0; 32], vec![0; 3])))
+                .await
+                .unwrap()
+        );
     }
 
     #[test]

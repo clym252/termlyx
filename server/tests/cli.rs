@@ -165,7 +165,10 @@ async fn setup_code_command_after_account_fails() {
     register(&srv, "alice").await;
     let out = admin(data, &["setup-code"]);
     // The installers print "Server updated." on exactly this status.
-    assert_eq!(out.status.code(), Some(tether_server::cli::HAS_ACCOUNT_EXIT));
+    assert_eq!(
+        out.status.code(),
+        Some(tether_server::cli::HAS_ACCOUNT_EXIT)
+    );
     assert_eq!(tether_server::cli::HAS_ACCOUNT_EXIT, 3);
     fails_with(
         &out,

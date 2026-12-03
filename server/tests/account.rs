@@ -1506,9 +1506,18 @@ async fn unpinned_proof_binds_to_a_served_host() {
     })
     .await;
     let code = short_code(&srv).await;
-    for host in ["sync.example.com:443", "nas.lan.example:8443", "127.0.0.1:9"] {
+    for host in [
+        "sync.example.com:443",
+        "nas.lan.example:8443",
+        "127.0.0.1:9",
+    ] {
         let res = verify_at(&srv, &code, false, Some(host)).await;
-        assert_eq!(res.status, 200, "{host}: {}", String::from_utf8_lossy(&res.body));
+        assert_eq!(
+            res.status,
+            200,
+            "{host}: {}",
+            String::from_utf8_lossy(&res.body)
+        );
         let resp: CodeVerifyResp = res.json();
         assert!(verify_server_proof(
             &code.key(),

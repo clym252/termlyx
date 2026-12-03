@@ -27,18 +27,18 @@
     "qrcode-generator": "2.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-resizable-panels": "4.14.6"
+    "react-resizable-panels": "4.24.3"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@tauri-apps/cli": "^2",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^26.6.5",
-    "@types/react": "^19.1.8",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.3.0",
     "jsdom": "^31.0.1",
-    "typescript": "~6.0.3",
+    "typescript": "~7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.0.5"
   }
