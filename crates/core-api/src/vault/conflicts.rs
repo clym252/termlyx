@@ -8,7 +8,9 @@
 
 use std::collections::HashSet;
 
-use core_model::{Conflict, ForwardRule, Group, Host, Id, Identity, Kind, KnownHost, Snippet, SshKey, Tag};
+use core_model::{
+    Conflict, ForwardRule, Group, Host, Id, Identity, Kind, KnownHost, Snippet, SshKey, Tag,
+};
 use core_store::{RecordRow, StoreError, open_row};
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::{Map, Value};

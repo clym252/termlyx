@@ -387,7 +387,10 @@ mod tests {
         assert_eq!(calls(&driver), ["ask", "start", "live", "stop", "start"]);
         let status = slot.set_enabled(false).await.unwrap();
         assert!(!status.enabled && status.authorized && !status.running);
-        assert_eq!(calls(&driver), ["ask", "start", "live", "stop", "start", "stop"]);
+        assert_eq!(
+            calls(&driver),
+            ["ask", "start", "live", "stop", "start", "stop"]
+        );
     }
 
     #[tokio::test]
@@ -519,7 +522,11 @@ mod tests {
         assert!(slot.status().authorized);
         let status = slot.set_enabled(true).await.unwrap();
         assert!(status.enabled && status.authorized);
-        assert!(calls(&driver).is_empty(), "never asks: {:?}", calls(&driver));
+        assert!(
+            calls(&driver).is_empty(),
+            "never asks: {:?}",
+            calls(&driver)
+        );
     }
 
     /// A change of the count while running reaches the driver (the
@@ -556,7 +563,13 @@ mod tests {
         slot.set_enabled(false).await.unwrap();
         assert_eq!(
             *lock(&driver.generations),
-            [("start", 1), ("live", 1), ("stop", 2), ("start", 3), ("stop", 4)]
+            [
+                ("start", 1),
+                ("live", 1),
+                ("stop", 2),
+                ("start", 3),
+                ("stop", 4)
+            ]
         );
     }
 }

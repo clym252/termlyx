@@ -80,7 +80,11 @@ struct PathArgs {
 /// Runs a plugin command that waits on the user (a system picker): no time
 /// limit, on a blocking thread, holding no lock. A refusal keeps the Kotlin
 /// side's sentence for the user.
-async fn ask_user<A, T>(plugin: &TetherPlugin<Wry>, command: &'static str, args: A) -> Result<T, CmdError>
+async fn ask_user<A, T>(
+    plugin: &TetherPlugin<Wry>,
+    command: &'static str,
+    args: A,
+) -> Result<T, CmdError>
 where
     A: Serialize + Send + 'static,
     T: DeserializeOwned + Send + 'static,
@@ -90,7 +94,10 @@ where
         .await
         .map_err(|e| CmdError::internal(e.to_string()))?
         .map_err(|e| match e {
-            PluginInvokeError::InvokeRejected(r) => CmdError::io(r.message.unwrap_or_else(|| "The file picker failed.".into())),
+            PluginInvokeError::InvokeRejected(r) => CmdError::io(
+                r.message
+                    .unwrap_or_else(|| "The file picker failed.".into()),
+            ),
             _ => CmdError::io("The file picker gave no usable answer."),
         })
 }
@@ -104,15 +111,26 @@ pub async fn local_import_from_device(
     dir: String,
 ) -> Result<Vec<String>, CmdError> {
     let dir = sftp_cmds::plugin_path(&dir, sftp_cmds::Want::Dir)?;
-    Ok(ask_user::<_, Imported>(&plugin, "importFiles", DirArgs { dir }).await?.names)
+    Ok(
+        ask_user::<_, Imported>(&plugin, "importFiles", DirArgs { dir })
+            .await?
+            .names,
+    )
 }
 
 /// "Save to device…": the system "save as" picker, then `path`, a file inside
 /// Tether's folder, is written to the place chosen. False when cancelled.
 #[tauri::command]
-pub async fn local_save_to_device(plugin: State<'_, TetherPlugin<Wry>>, path: String) -> Result<bool, CmdError> {
+pub async fn local_save_to_device(
+    plugin: State<'_, TetherPlugin<Wry>>,
+    path: String,
+) -> Result<bool, CmdError> {
     let path = sftp_cmds::plugin_path(&path, sftp_cmds::Want::File)?;
-    Ok(ask_user::<_, Saved>(&plugin, "exportFile", PathArgs { path }).await?.saved)
+    Ok(
+        ask_user::<_, Saved>(&plugin, "exportFile", PathArgs { path })
+            .await?
+            .saved,
+    )
 }
 
 /// The Kotlin plugin as the Android Keystore of quick unlock
@@ -323,7 +341,13 @@ impl LocationDriver for ServiceDriver {
 
     /// The count is cosmetic: with no Activity it is simply not refreshed.
     fn live_changed(&self, live: usize, generation: u64) {
-        self.command("keepAliveCount", KeepAliveArgs { count: live, generation });
+        self.command(
+            "keepAliveCount",
+            KeepAliveArgs {
+                count: live,
+                generation,
+            },
+        );
     }
 }
 
@@ -338,8 +362,10 @@ pub fn install_keepalive(app: &AppHandle<Wry>, state: &AppState) {
     // shortcut: the driver holds the state that holds the slot (a cycle that
     // lives as long as the app); fine until a test builds one.
     let counted = state.clone();
-    state.keepalive().install_authorized(Arc::new(ServiceDriver {
-        plugin: plugin.0.clone(),
-        live: Box::new(move || counted.live_count()),
-    }));
+    state
+        .keepalive()
+        .install_authorized(Arc::new(ServiceDriver {
+            plugin: plugin.0.clone(),
+            live: Box::new(move || counted.live_count()),
+        }));
 }

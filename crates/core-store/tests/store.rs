@@ -293,7 +293,9 @@ fn vault_files_and_copies_are_owner_only() {
     let shm = path.with_extension("sqlite-shm");
     let key = new_key();
     let store = Store::open(&path).unwrap();
-    store.put(&sealed_host(&key, Id::now_v7(), "x", 1).1).unwrap();
+    store
+        .put(&sealed_host(&key, Id::now_v7(), "x", 1).1)
+        .unwrap();
     for p in [&path, &wal, &shm] {
         assert_eq!(mode(p), 0o600, "{}", p.display());
     }
@@ -305,7 +307,9 @@ fn vault_files_and_copies_are_owner_only() {
     // A vault written by an older version, readable by everyone, is tightened on open.
     set(&path, 0o644);
     let store = Store::open(&path).unwrap();
-    store.put(&sealed_host(&key, Id::now_v7(), "y", 1).1).unwrap();
+    store
+        .put(&sealed_host(&key, Id::now_v7(), "y", 1).1)
+        .unwrap();
     for p in [&path, &wal, &shm] {
         assert_eq!(mode(p), 0o600, "{}", p.display());
     }
