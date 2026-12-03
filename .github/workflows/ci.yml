@@ -1,9 +1,14 @@
 name: CI
 
+# Work merges into `dev` on local checks; a release is a pull request from a
+# `release/*` branch into `main`. The full matrix runs only on pull requests
+# into `main` (and by hand); every other run is the cheap checks: secret scan,
+# workflow policy and, on `main`, the personal scan. See RELEASING.md.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,9 +23,13 @@ env:
   NODE_VERSION: "22"
 
 jobs:
-  # code=false only when every changed file is under website/ or is Markdown:
-  # nothing the builds, tests or dependency checks read. The scan and workflow
-  # policy jobs run regardless. An unknown base (or an empty diff) counts as code.
+  # code=true runs the builds, tests and dependency checks. It is true for a
+  # pull request into main unless every changed file is under docs/ or
+  # website/ or is Markdown (nothing the builds, tests or dependency checks
+  # read), and for a manual run. It is false for pull requests into any other
+  # branch and for pushes to main, which only land release pull requests that
+  # already ran the matrix. The scan and workflow policy jobs run regardless.
+  # An unknown base (or an empty diff) counts as code.
   changes:
     name: changes
     runs-on: ubuntu-24.04
@@ -29,21 +38,29 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
         with:
           fetch-depth: 0
           filter: blob:none # commits and trees only; enough for --name-only
           persist-credentials: false
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           code=true
-          if git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "manual run; running everything"
+          elif [ "$EVENT" != pull_request ] || [ "$BASE_REF" != main ]; then
+            echo "$EVENT into ${BASE_REF:-main}; builds run only on pull requests into main"
+            code=false
+          elif git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
             files=$(git diff --name-only --no-renames "${BASE}...${HEAD_SHA}")
             printf '%s\n' "$files"
-            grep -qvE '^website/|\.md$' <<<"$files" || code=false
+            grep -qvE '^(docs|website)/|\.md$' <<<"$files" || code=false
           else
             echo "base ${BASE:-none} not found; running everything"
           fi
@@ -153,8 +170,9 @@ jobs:
         run: ./tests/fixtures/down.sh
 
   # Dependency policy: licenses, advisories, bans, sources (deny.toml), npm audit
-  # and the npm license allow list. Skipped with the builds on website/Markdown-only
-  # changes: none of its inputs (manifests, lockfiles, deny.toml, notices) can change.
+  # and the npm license allow list. Runs and skips with the builds: on a
+  # docs/website/Markdown-only change none of its inputs (manifests, lockfiles,
+  # deny.toml, notices) can change.
   deps:
     name: dependency policy
     needs: changes

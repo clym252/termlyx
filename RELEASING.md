@@ -6,10 +6,30 @@ first real one is `0.1.0`. Releases are not marked Pre-release (the updater
 and install scripts use `releases/latest`, which skips pre-releases); the 0.x
 version and the notes banner say "beta".
 
+## Branches and CI
+
+- `dev` collects finished work. Pull requests into `dev` merge on local checks
+  (see `CLAUDE.md`); CI runs only the secret scan and workflow policy on them,
+  about a minute.
+- `main` only takes releases. A release is cut from one `dev` commit:
+  `git push origin <full-sha>:refs/heads/release/<name>`, then a pull request
+  from `release/<name>` into `main`. That pull request runs the full matrix
+  (macOS, Windows, Linux with the SSH fixture, iOS simulator), the dependency
+  policy and CodeQL, unless it changes only `docs/`, `website/` or Markdown.
+  Merge it with a merge commit, then merge `main` back into `dev`.
+- A push to `main` runs the secret scan, workflow policy and personal scan,
+  not the matrix again: the release pull request already tested that tree.
+- CodeQL runs from `.github/workflows/codeql.yml` (weekly on `main`, and on
+  release pull requests); CodeQL default setup stays off in the settings.
+- Dependabot opens one grouped version-update pull request per ecosystem per
+  week into `dev`. Security updates go to `main`.
+- `workflow_dispatch` on CI runs the full matrix on any branch by hand.
+
 ## Release flow
 
-1. `scripts/bump-version.sh X.Y.Z`, update `CHANGELOG.md`, commit.
-2. Tag `vX.Y.Z` on that commit. A tag that does not match every version in the
+1. On `dev`: `scripts/bump-version.sh X.Y.Z`, update `CHANGELOG.md`, commit;
+   then cut the release branch and merge it into `main` (above).
+2. Tag `vX.Y.Z` on the resulting commit on `main`. A tag that does not match every version in the
    files fails the `check` job before any build.
 3. Push the tag (the maintainer only; the tag ruleset allows nobody else).
 4. The workflow checks, then builds the Mac app (universal, signed,

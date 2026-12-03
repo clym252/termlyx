@@ -10,12 +10,13 @@ issue.
 ## Pull request flow
 
 1. Open an issue first for anything larger than a small fix.
-2. Fork, branch from `main`, keep the change focused.
+2. Fork, branch from `dev`, keep the change focused.
 3. Add or update tests for what you change; run them (below).
 4. Sign off every commit (DCO): `git commit -s`. This adds a
    `Signed-off-by:` line certifying you wrote the change or may submit it
    under the project license (<https://developercertificate.org/>).
-5. Open the PR against `main`.
+5. Open the PR against `dev`. `main` only takes releases; see
+   [RELEASING.md](RELEASING.md).
 
 Never put secrets, keys, passwords or personal data in code, tests, logs or
 screenshots.
