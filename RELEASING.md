@@ -19,11 +19,20 @@ version and the notes banner say "beta".
   The release branch must contain current `main`, so the merge commit's tree
   is the tree CI tested. Merge it with a merge commit, then merge `main` back
   into `dev`.
+- The check `release gate (main)` sums up a pull request into `main`: it
+  passes only if the matrix and dependency policy passed, or were skipped
+  because the change is docs, website or Markdown only. The `main` ruleset
+  requires a pull request, this check, and the branch to be up to date
+  (Settings, Rules, Rulesets). Without that ruleset nothing stops a merge
+  before CI finishes; it is a prerequisite of this flow.
 - A push to `main` runs the secret scan, workflow policy and personal scan.
-  It skips the matrix only when its tree equals the head tree of the merged
-  pull request into `main` and CI passed on that head; any other push to
-  `main` (a direct push, a release that did not contain current `main`) runs
-  the full matrix.
+  It skips the matrix only with proof that the code was tested: the whole
+  push changes only docs, website or Markdown and CI passed on the previous
+  `main`; or it merges a same-repository pull request whose head contains the
+  previous `main` and a CI run on that head passed the matrix. Any other push
+  (a direct push, a release that did not contain current `main`, several
+  commits at once) runs the full matrix. A passing push run therefore means
+  the tree on `main` was tested.
 - The release workflow builds a `v*` tag only if the tagged commit is on
   `main` and CI passed on its push to `main`. Tag after that run is green.
 - CodeQL runs from `.github/workflows/codeql.yml` (weekly on `main`, and on
