@@ -339,7 +339,10 @@ mod tests {
             let a = ip(&format!("2001:db8:1:{i:x}::1"));
             assert!(l.check_attempt(a, &format!("u{i}"), 0, &lim).is_ok(), "{i}");
         }
-        assert!(l.check_attempt(ip("2001:db8:1:ffff::1"), "z", 1, &lim).is_err());
+        assert!(
+            l.check_attempt(ip("2001:db8:1:ffff::1"), "z", 1, &lim)
+                .is_err()
+        );
         // Another /48 is unaffected.
         assert!(l.check_attempt(ip("2001:db8:2::1"), "z", 1, &lim).is_ok());
     }

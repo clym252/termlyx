@@ -71,6 +71,6 @@ tether-server = { path = ".", features = ["test-util"] }
 # WebSocket client for the events tests, and real envelopes for the
 # "no plaintext on the server" test. Dev-only: neither is in the server's
 # normal dependency graph.
-tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 core-crypto = { path = "../crates/core-crypto" }

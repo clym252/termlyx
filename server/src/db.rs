@@ -48,11 +48,18 @@ pub async fn open(data_dir: &Path) -> anyhow::Result<SqlitePool> {
 #[cfg(unix)]
 fn private_dir_and_file(data_dir: &Path) -> anyhow::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(data_dir)?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(data_dir)?;
     // An existing dir (older install, 0755) is tightened too; best effort, as it may not be ours.
     let _ = std::fs::set_permissions(data_dir, std::fs::Permissions::from_mode(0o700));
     let file = data_dir.join(DB_FILE);
-    std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&file)?;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(&file)?;
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))?;
     // Sidecars left by an older install (SQLite reuses them as they are).
     for ext in ["tether.db-wal", "tether.db-shm"] {
@@ -162,10 +169,15 @@ mod tests {
                 // Stale sidecars from an older install (a crash leaves them behind).
                 for f in ["tether.db-wal", "tether.db-shm"] {
                     std::fs::write(data.join(f), b"").unwrap();
-                    std::fs::set_permissions(data.join(f), std::fs::Permissions::from_mode(0o644)).unwrap();
+                    std::fs::set_permissions(data.join(f), std::fs::Permissions::from_mode(0o644))
+                        .unwrap();
                 }
                 std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o755)).unwrap();
-                std::fs::set_permissions(data.join(DB_FILE), std::fs::Permissions::from_mode(0o644)).unwrap();
+                std::fs::set_permissions(
+                    data.join(DB_FILE),
+                    std::fs::Permissions::from_mode(0o644),
+                )
+                .unwrap();
             }
             let pool = open(&data).await.unwrap();
             ensure_meta(&pool).await.unwrap();

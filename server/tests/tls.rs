@@ -43,10 +43,7 @@ async fn self_signed_cert_persists_and_pin_stable() {
     let dir = srv.state.cfg.data_dir.clone();
     let cert_pem = std::fs::read_to_string(dir.join("tls/cert.pem")).unwrap();
     let names = sans(&cert_pem);
-    assert!(
-        names.contains(&"sync.example.com".to_string()),
-        "{names:?}"
-    );
+    assert!(names.contains(&"sync.example.com".to_string()), "{names:?}");
     assert_eq!(names.len(), 3, "{names:?}");
 
     // Files on disk are private.

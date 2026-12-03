@@ -634,7 +634,10 @@ mod tests {
             data_encoding::BASE64.encode(&[1; 16])
         );
         assert_eq!(v["codeProof"]["pinned"], true);
-        assert!(v["codeProof"].get("host").is_none(), "absent, as older clients send it");
+        assert!(
+            v["codeProof"].get("host").is_none(),
+            "absent, as older clients send it"
+        );
         let back: RegisterReq = serde_json::from_value(v).unwrap();
         assert_eq!(back.code_proof, Some(proof));
     }

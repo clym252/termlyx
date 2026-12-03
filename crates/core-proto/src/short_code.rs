@@ -131,7 +131,9 @@ const CLIENT_LABEL: &[u8] = b"termlyx-code-client-v1";
 /// [`parse_address`] result), lowercased, so a relay at another address
 /// cannot pass the real server's proof on.
 pub fn host_binding(url: &str) -> String {
-    url.strip_prefix("https://").unwrap_or(url).to_ascii_lowercase()
+    url.strip_prefix("https://")
+        .unwrap_or(url)
+        .to_ascii_lowercase()
 }
 
 /// What the server returns to show it knows the code. `binding` is the 32-byte

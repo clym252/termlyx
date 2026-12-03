@@ -794,7 +794,10 @@ impl AppState {
         Ok(CodeInfoDto {
             kind: "invite".to_owned(),
             server: check.url,
-            fingerprint: check.pin.as_ref().map(|p| core_proto::fingerprint_text(p.as_bytes())),
+            fingerprint: check
+                .pin
+                .as_ref()
+                .map(|p| core_proto::fingerprint_text(p.as_bytes())),
         })
     }
 
@@ -1047,7 +1050,10 @@ impl AppState {
 
     /// `sync_link_code`; with an `address` the code names that address
     /// (for devices that reach the server by another name).
-    pub async fn sync_link_code_at(&self, address: Option<String>) -> Result<LinkCodeDto, CmdError> {
+    pub async fn sync_link_code_at(
+        &self,
+        address: Option<String>,
+    ) -> Result<LinkCodeDto, CmdError> {
         let address = address.map(|a| parse_server_address(&a)).transpose()?;
         let slot = self.0.sync.running.read().await;
         let r = slot.as_ref().ok_or_else(sync_off)?;

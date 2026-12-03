@@ -175,7 +175,10 @@ fn job_local_path(root: Option<&Path>, local: &Path) -> Result<PathBuf, CmdError
 }
 
 fn outside_folder() -> CmdError {
-    CmdError::new("outsideFolder", outside_folder_message(cfg!(target_os = "android")))
+    CmdError::new(
+        "outsideFolder",
+        outside_folder_message(cfg!(target_os = "android")),
+    )
 }
 
 /// iOS shows Tether's folder in the Files app; Android words it as a place on the phone.
@@ -399,16 +402,24 @@ pub enum Want {
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 fn plugin_path_in(root: Option<&Path>, path: &str, want: Want) -> Result<String, CmdError> {
     let Some(root) = root else {
-        return Err(CmdError::new("unsupported", "Only available on a phone or tablet"));
+        return Err(CmdError::new(
+            "unsupported",
+            "Only available on a phone or tablet",
+        ));
     };
     let real = scoped_path(Some(root), path)?;
-    let meta = std::fs::metadata(&real).map_err(|e| CmdError::io(format!("reading {}: {e}", real.display())))?;
+    let meta = std::fs::metadata(&real)
+        .map_err(|e| CmdError::io(format!("reading {}: {e}", real.display())))?;
     match want {
         Want::Dir if !meta.is_dir() => return Err(CmdError::invalid("that is not a folder")),
-        Want::File if !meta.is_file() => return Err(CmdError::invalid("only files can be saved, not folders")),
+        Want::File if !meta.is_file() => {
+            return Err(CmdError::invalid("only files can be saved, not folders"));
+        }
         _ => {}
     }
-    real.to_str().map(str::to_owned).ok_or_else(|| CmdError::io("the path is not valid UTF-8"))
+    real.to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| CmdError::io("the path is not valid UTF-8"))
 }
 
 /// [`plugin_path_in`] for the local pane's root.
@@ -1013,7 +1024,10 @@ mod tests {
     fn the_outside_folder_message_says_files_app_only_on_ios() {
         assert!(outside_folder_message(false).contains("Files app"));
         let android = outside_folder_message(true);
-        assert!(!android.contains("Files app") && android.contains("on this phone"), "{android}");
+        assert!(
+            !android.contains("Files app") && android.contains("on this phone"),
+            "{android}"
+        );
     }
 
     #[test]
@@ -1084,17 +1098,32 @@ mod tests {
         std::fs::write(&outside, b"x").unwrap();
         let ok = |p: &str, w| plugin_path_in(Some(&root), p, w);
         assert_eq!(ok("~", Want::Dir).unwrap(), root.to_str().unwrap());
-        assert_eq!(ok("~/sub", Want::Dir).unwrap(), root.join("sub").to_str().unwrap());
-        assert_eq!(ok("~/a.txt", Want::File).unwrap(), root.join("a.txt").to_str().unwrap());
+        assert_eq!(
+            ok("~/sub", Want::Dir).unwrap(),
+            root.join("sub").to_str().unwrap()
+        );
+        assert_eq!(
+            ok("~/a.txt", Want::File).unwrap(),
+            root.join("a.txt").to_str().unwrap()
+        );
         // Wrong kind, missing, and anything outside the root.
         assert_eq!(ok("~/a.txt", Want::Dir).unwrap_err().code, "invalid");
         assert_eq!(ok("~/sub", Want::File).unwrap_err().code, "invalid");
         assert_eq!(ok("~/gone.txt", Want::File).unwrap_err().code, "io");
-        assert_eq!(ok("~/../secret.txt", Want::File).unwrap_err().code, "outsideFolder");
-        assert_eq!(ok(outside.to_str().unwrap(), Want::File).unwrap_err().code, "outsideFolder");
+        assert_eq!(
+            ok("~/../secret.txt", Want::File).unwrap_err().code,
+            "outsideFolder"
+        );
+        assert_eq!(
+            ok(outside.to_str().unwrap(), Want::File).unwrap_err().code,
+            "outsideFolder"
+        );
         assert_eq!(ok("/", Want::Dir).unwrap_err().code, "outsideFolder");
         // No root (desktop): refused.
-        assert_eq!(plugin_path_in(None, "/tmp", Want::Dir).unwrap_err().code, "unsupported");
+        assert_eq!(
+            plugin_path_in(None, "/tmp", Want::Dir).unwrap_err().code,
+            "unsupported"
+        );
     }
 
     #[test]
