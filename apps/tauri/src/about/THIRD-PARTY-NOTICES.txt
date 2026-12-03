@@ -3689,7 +3689,6 @@ SOFTWARE.
 ================================================================================
 MIT License
 Used by:
-  png 0.17.16
   png 0.18.1
 
 Copyright (c) 2015 nwin
@@ -4537,6 +4536,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License
 Used by:
   tungstenite 0.29.0
+  tungstenite 0.30.0
 
 Copyright (c) 2017 Alexey Galakhov
 Copyright (c) 2016 Jason Housley
@@ -4662,6 +4662,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License
 Used by:
   tokio-tungstenite 0.29.0
+  tokio-tungstenite 0.30.0
 
 Copyright (c) 2017 Daniel Abramov
 Copyright (c) 2017 Alexey Galakhov
@@ -5189,7 +5190,7 @@ DEALINGS IN THE SOFTWARE.
 ================================================================================
 MIT License
 Used by:
-  bytes 1.12.1
+  bytes 1.12.2
 
 Copyright (c) 2018 Carl Lerche
 
@@ -7744,12 +7745,12 @@ SOFTWARE.
 ================================================================================
 MIT License
 Used by:
-  tauri-codegen 2.7.3
-  tauri-macros 2.7.3
-  tauri-runtime-wry 2.12.2
+  tauri-codegen 2.7.4
+  tauri-macros 2.7.4
+  tauri-runtime-wry 2.12.3
   tauri-runtime 2.12.2
   tauri-utils 2.10.2
-  tauri 2.12.4
+  tauri 2.12.5
 
 MIT License
 
@@ -7947,7 +7948,7 @@ SOFTWARE.
 ================================================================================
 MIT License
 Used by:
-  ico 0.5.0
+  ico 0.6.0
 
 MIT License
 
@@ -12160,7 +12161,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-react-resizable-panels 4.14.6
+react-resizable-panels 4.24.3
 License: MIT
 
 The MIT License (MIT)
