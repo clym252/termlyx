@@ -429,10 +429,7 @@ mod tests {
         assert_eq!(c.names, ["sync.example.com", "tether.lan"]);
         assert_eq!(c.ips, ["192.168.1.8".parse::<IpAddr>().unwrap()]);
         assert_eq!(c.tls, TlsMode::Off);
-        assert_eq!(
-            c.public_url.as_deref(),
-            Some("https://sync.example.com")
-        );
+        assert_eq!(c.public_url.as_deref(), Some("https://sync.example.com"));
     }
 
     #[test]

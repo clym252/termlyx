@@ -1029,9 +1029,15 @@ mod tests {
 
     #[test]
     fn a_real_host_name_is_the_device_name() {
-        assert_eq!(device_name("alices-mbp.local", "Tether device"), "alices-mbp");
+        assert_eq!(
+            device_name("alices-mbp.local", "Tether device"),
+            "alices-mbp"
+        );
         assert_eq!(device_name("  work-pc ", "Tether device"), "work-pc");
-        assert_eq!(device_name("Alice\u{7}'s iPhone", "iPhone"), "Alice's iPhone");
+        assert_eq!(
+            device_name("Alice\u{7}'s iPhone", "iPhone"),
+            "Alice's iPhone"
+        );
     }
 
     #[test]
@@ -1069,7 +1075,10 @@ mod tests {
             check_server_proof(&key, pin, host, &nonce, &proof)
         };
         // Unpinned: bound to what the user typed.
-        assert_eq!(check(&None, server_proof(&key, host.as_bytes(), &nonce)), Ok(()));
+        assert_eq!(
+            check(&None, server_proof(&key, host.as_bytes(), &nonce)),
+            Ok(())
+        );
         // A server that ignored the host (older, or a relay dropped it).
         assert_eq!(
             check(&None, server_proof(&key, &[], &nonce)),
