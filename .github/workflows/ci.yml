@@ -9,10 +9,11 @@ name: CI
 on:
   push:
     branches: [main]
+  # Default types only (opened, synchronize, reopened). Not `edited`: a title
+  # edit would start a newer run and hide the required `release gate (main)`.
+  # A pull request retargeted to main has no gate until its next push (or a
+  # close and reopen), so the main ruleset blocks it until CI has run.
   pull_request:
-    # `edited` catches a pull request retargeted to main; edits that do not
-    # change the base skip every job (see the `if:`s) in their own group.
-    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
@@ -20,12 +21,10 @@ permissions:
 
 concurrency:
   # Pushes get one group per commit, so a later run never replaces a pending
-  # push run (and its personal scan). A title or body edit gets its own group
-  # so it cannot cancel a running matrix.
+  # push run (and its personal scan).
   group: >-
     ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha
-    || github.event.pull_request.number || github.ref }}${{
-    github.event.action == 'edited' && !github.event.changes.base && '-edit' || '' }}
+    || github.event.pull_request.number || github.ref }}
   # Superseded PR runs are cancelled; push and manual runs run to completion.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -54,7 +53,6 @@ jobs:
   # The scan and workflow policy jobs run regardless.
   changes:
     name: changes
-    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -301,7 +299,6 @@ jobs:
   # secrets only in the release environment) and the release script tests.
   workflows:
     name: workflow policy
-    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -370,7 +367,6 @@ jobs:
   # Secrets (gitleaks, full history) and the personal scan's own tests.
   scan:
     name: secret scan
-    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -421,14 +417,12 @@ jobs:
   # The one check to require on main (ruleset: require a pull request and the
   # status check "release gate (main)", branches up to date). Named after the
   # base branch, so a pull request into dev never produces "release gate
-  # (main)"; a title or body edit produces a skipped "release gate (main,
-  # edit)" instead of a skipped copy of the real check (a skipped required
-  # check counts as passed). It passes only if the matrix and dependency
+  # (main)". It always runs, and passes only if the matrix and dependency
   # policy succeeded, or were skipped because `changes` found no code.
   gate:
-    name: release gate (${{ github.base_ref || github.ref_name }}${{ github.event.action == 'edited' && !github.event.changes.base && ', edit' || '' }})
+    name: release gate (${{ github.base_ref || github.ref_name }})
     needs: [changes, test, deps, workflows, scan]
-    if: always() && (github.event.action != 'edited' || github.event.changes.base)
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

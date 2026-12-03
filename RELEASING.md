@@ -24,7 +24,10 @@ version and the notes banner say "beta".
   because the change is docs, website or Markdown only. The `main` ruleset
   requires a pull request, this check, and the branch to be up to date
   (Settings, Rules, Rulesets). Without that ruleset nothing stops a merge
-  before CI finishes; it is a prerequisite of this flow.
+  before CI finishes; it is a prerequisite of this flow. CI does not run on
+  title or body edits, so a pull request retargeted to `main` gets its gate
+  only after its next push (or a close and reopen); until then the ruleset
+  blocks it.
 - A push to `main` runs the secret scan, workflow policy and personal scan.
   It skips the matrix only with proof that the code was tested: the whole
   push changes only docs, website or Markdown and CI passed on the previous
