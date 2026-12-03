@@ -25,7 +25,7 @@ Work is taken from this file in order. What has shipped is in
 - [x] Full CI matrix only on release pull requests; docs, website and Markdown changes skip it
 - [x] CodeQL weekly and on release pull requests, from a workflow file
 - [x] Dependency updates grouped weekly per ecosystem, into `dev`
-- [ ] The open dependency updates applied in one batch
+- [x] The open dependency updates applied in one batch
 - [ ] First release through the new flow
 
 ## ⚪ Phones in the stores
