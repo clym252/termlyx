@@ -16,11 +16,21 @@ version and the notes banner say "beta".
   from `release/<name>` into `main`. That pull request runs the full matrix
   (macOS, Windows, Linux with the SSH fixture, iOS simulator), the dependency
   policy and CodeQL, unless it changes only `docs/`, `website/` or Markdown.
-  Merge it with a merge commit, then merge `main` back into `dev`.
-- A push to `main` runs the secret scan, workflow policy and personal scan,
-  not the matrix again: the release pull request already tested that tree.
+  The release branch must contain current `main`, so the merge commit's tree
+  is the tree CI tested. Merge it with a merge commit, then merge `main` back
+  into `dev`.
+- A push to `main` runs the secret scan, workflow policy and personal scan.
+  It skips the matrix only when its tree equals the head tree of the merged
+  pull request into `main` and CI passed on that head; any other push to
+  `main` (a direct push, a release that did not contain current `main`) runs
+  the full matrix.
+- The release workflow builds a `v*` tag only if the tagged commit is on
+  `main` and CI passed on its push to `main`. Tag after that run is green.
 - CodeQL runs from `.github/workflows/codeql.yml` (weekly on `main`, and on
-  release pull requests); CodeQL default setup stays off in the settings.
+  release pull requests, retargeted ones included). CodeQL default setup must
+  be off (Settings, Advanced Security, CodeQL analysis, Disable); until it is,
+  this workflow's uploads are rejected. After the switch, check that the first
+  run uploaded results for each language under Security, Code scanning.
 - Dependabot opens one grouped version-update pull request per ecosystem per
   week into `dev`. Security updates go to `main`.
 - `workflow_dispatch` on CI runs the full matrix on any branch by hand.
@@ -79,7 +89,9 @@ jobs compile first with no secrets in the environment (`tauri build
 gets them. The exception
 is `PERSONAL_SCAN_PATTERNS`, a secret of the `personal-scan` environment
 (deployable from `main` only, no reviewer), used by CI's personal scan on
-pushes to `main`. Pull requests never see it; the pre-push hook covers them.
+pushes to `main`. Pull requests never see it; the pre-push hook covers them
+where it is set up (`git config core.hooksPath scripts/hooks`, gitleaks on
+`PATH`, and `TERMLYX_PERSONAL_PATTERNS` pointing at the private pattern file).
 
 | Credential | Secret name(s) | Lives in | Used by | Backup |
 |---|---|---|---|---|

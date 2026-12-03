@@ -1,13 +1,14 @@
 name: CodeQL
 
 # Code scanning, once a week on main and on pull requests into main (releases),
-# skipping changes that touch only docs, the website or Markdown. Pull requests
-# into dev do not run it. This file replaces CodeQL "default setup", which
-# must be off in the repository settings for these results to upload.
+# skipping pull requests that touch only docs/, website/ or Markdown. Pull
+# requests into dev do not run it. This file replaces CodeQL "default setup",
+# which must be off in the repository settings for these results to upload.
 on:
   pull_request:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "website/**"]
+    # `edited` catches a pull request retargeted to main.
+    types: [opened, synchronize, reopened, edited]
   schedule:
     - cron: "23 6 * * 1" # Mondays 06:23 UTC
   workflow_dispatch:
@@ -16,12 +17,46 @@ permissions:
   contents: read
 
 concurrency:
-  group: codeql-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: >-
+    codeql-${{ github.event.pull_request.number || github.ref }}${{
+    github.event.action == 'edited' && !github.event.changes.base && '-edit' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Same rule as CI's `changes` job. A git diff rather than `paths-ignore`,
+  # whose 300-file limit can skip a large pull request.
+  changes:
+    name: changes
+    if: github.event.action != 'edited' || github.event.changes.base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          code=true
+          if [ "$EVENT" = pull_request ] && git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only --no-renames "${BASE}...${HEAD_SHA}")
+            grep -qvE '^(docs|website)/|\.md$' <<<"$files" || code=false
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   analyze:
     name: analyze (${{ matrix.language }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -32,7 +67,7 @@ jobs:
       matrix:
         # Kotlin is only the generated Android shell; it needs a Gradle build
         # to scan, so it is left out.
-        language: [actions, javascript-typescript, python, rust]
+        language: [actions, csharp, javascript-typescript, python, rust]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
