@@ -13,14 +13,28 @@ Do not rename them: several are part of the frozen vault format.
 - Clean room: never copy code, assets or text from any proprietary SSH client.
 - No secrets (passwords, keys, tokens, vault keys) in logs, `Debug` output,
   DTOs or React state.
-- Never push, tag or publish a release without the maintainer's explicit
-  word, each time.
+- Work merges into `dev` without the maintainer. Never push to or merge into
+  `main`, tag, or publish a release without the maintainer's explicit yes for
+  that release.
 - Never use bare `git stash` / `git stash pop` (the stack is shared by all
   worktrees). Use a WIP commit, or `git stash push -u -m <tag>` and apply by SHA.
 - Never change keychain or OS security settings for the user. Give them the
   exact commands to run themselves.
 - `docs/crypto.md` (format v1) and `docs/protocol.md` (sync v1) are frozen:
   changes are additive only.
+
+## Branches
+
+- Branch from `dev`, open the pull request into `dev`, merge with a merge
+  commit once the local checks pass: `cargo fmt --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`, `pnpm -C apps/tauri exec tsc`,
+  `pnpm -C apps/tauri vitest run`. CI on `dev` runs only the cheap checks.
+- A release is a `release/*` branch cut from one tested `dev` commit, merged
+  into `main` by pull request; the full CI matrix runs there. Details in
+  `RELEASING.md`. Work order is in `ROADMAP.md`.
+- A new feature or changed behaviour updates its spec (`docs/`, `README.md`,
+  or the relevant guide) in the same pull request.
 
 ## Build and test
 

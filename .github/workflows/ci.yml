@@ -1,49 +1,136 @@
 name: CI
 
+# Work merges into `dev` on local checks; a release is a pull request from a
+# `release/*` branch into `main`. The full matrix runs on pull requests into
+# `main`, by hand, and on a push to `main` whose tree is not exactly the tree
+# of a release pull request that passed CI. Every other run is the cheap
+# checks: secret scan, workflow policy and, on `main`, the personal scan.
+# See RELEASING.md.
 on:
   push:
     branches: [main]
+  # Default types only (opened, synchronize, reopened). Not `edited`: a title
+  # edit would start a newer run and hide the required `release gate (main)`.
+  # A pull request retargeted to main has no gate until its next push (or a
+  # close and reopen), so the main ruleset blocks it until CI has run.
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # Superseded PR runs are cancelled; every push to main runs to completion.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # Pushes get one group per commit, so a later run never replaces a pending
+  # push run (and its personal scan).
+  group: >-
+    ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha
+    || github.event.pull_request.number || github.ref }}
+  # Superseded PR runs are cancelled; push and manual runs run to completion.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
   NODE_VERSION: "22"
 
 jobs:
-  # code=false only when every changed file is under website/ or is Markdown:
-  # nothing the builds, tests or dependency checks read. The scan and workflow
-  # policy jobs run regardless. An unknown base (or an empty diff) counts as code.
+  # code=true runs the builds, tests and dependency checks:
+  # - pull request into main: unless every changed file is under docs/ or
+  #   website/ or is Markdown (nothing the builds, tests or dependency checks
+  #   read); an unknown base (or an empty diff) counts as code;
+  # - pull request into any other branch: never (dev merges on local checks);
+  # - push to main: skipped only with proof that the pushed code was tested:
+  #   a) the whole push (previous main..this commit) changes only docs/,
+  #      website/ or Markdown, and CI passed on the previous main's push; or
+  #   b) this commit merges a same-repository pull request whose head
+  #      contains the previous main (so GitHub's test merge, the pushed
+  #      tree and the head tree are one tree), and a passing CI run on that
+  #      head ran the three test jobs and the dependency policy (succeeded,
+  #      not skipped: proof it ran as a pull request into main).
+  #   Anything else (a direct push, a release that did not contain current
+  #   main, a lookup failure) runs everything. So a passing push run on main
+  #   means its tree was tested, which release.yml relies on;
+  # - manual run: always.
+  # The scan and workflow policy jobs run regardless.
   changes:
     name: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # CI runs of the merged pull request's head
+      pull-requests: read # the pull request a push to main merged
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main')
         with:
           fetch-depth: 0
           filter: blob:none # commits and trees only; enough for --name-only
           persist-credentials: false
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           code=true
-          if git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+          api() { curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/$1"; }
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "manual run; running everything"
+          elif [ "$EVENT" = push ]; then
+            # a) The whole push is docs-only and the previous main was proven.
+            docs_only=false
+            if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null &&
+               files=$(git diff --name-only --no-renames "$BEFORE" "$SHA"); then
+              printf '%s\n' "$files"
+              if ! grep -qvE '^(docs|website)/|\.md$' <<<"$files"; then
+                n=$(api "actions/workflows/ci.yml/runs?head_sha=$BEFORE&event=push&branch=main&status=success&per_page=1" |
+                  jq -r .total_count) || n=0
+                [ "${n:-0}" -gt 0 ] && docs_only=true
+              fi
+            fi
+            # b) A merge of a same-repository pull request into main whose head
+            # contains the previous main, with a passing run that ran the matrix.
+            # (A run's pull_requests list is emptied once the pull request is
+            # merged, so the jobs are the proof that it ran into main.)
+            tested=""
+            head=$(api "commits/$SHA/pulls" | jq -r --arg sha "$SHA" --arg repo "$REPO" \
+              '[.[] | select(.base.ref == "main" and .merge_commit_sha == $sha and .head.repo.full_name == $repo)][0].head.sha // empty') || head=""
+            if [ -n "$head" ] && [ "$(git rev-parse "$SHA^1")" = "$BEFORE" ] &&
+               git merge-base --is-ancestor "$BEFORE" "$head" &&
+               [ "$(git rev-parse "$SHA^{tree}")" = "$(git rev-parse "$head^{tree}")" ]; then
+              runs=$(api "actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success&per_page=100" |
+                jq -r --arg repo "$REPO" '.workflow_runs[] | select(.head_repository.full_name == $repo) | .id') || runs=""
+              for id in $runs; do
+                n=$(api "actions/runs/$id/jobs?per_page=100" | jq -r '[.jobs[]
+                  | select((.name | startswith("test (")) or .name == "dependency policy")
+                  | select(.conclusion == "success")] | length') || n=0
+                if [ "${n:-0}" -ge 4 ]; then tested=$id; break; fi
+              done
+            fi
+            if [ "$docs_only" = true ]; then
+              echo "push changes only docs, website or Markdown on a tested main; not running the matrix"
+              code=false
+            elif [ -n "$tested" ]; then
+              echo "merge of tested head $head (run $tested); not running the matrix again"
+              code=false
+            else
+              echo "push to main not proven tested (pull request head: ${head:-none}); running everything"
+            fi
+          elif [ "$BASE_REF" != main ]; then
+            echo "pull request into $BASE_REF; builds run only on pull requests into main"
+            code=false
+          elif git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
             files=$(git diff --name-only --no-renames "${BASE}...${HEAD_SHA}")
             printf '%s\n' "$files"
-            grep -qvE '^website/|\.md$' <<<"$files" || code=false
+            grep -qvE '^(docs|website)/|\.md$' <<<"$files" || code=false
           else
             echo "base ${BASE:-none} not found; running everything"
           fi
@@ -103,6 +190,10 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: rustfmt
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+
       # AcceptAll (no host-key verification) lives behind core-ssh's test-util
       # feature, and the cheap-KDF `VaultService::open_for_tests` behind
       # core-api's. They may reach tether-app only as dev-dependencies. `-e
@@ -153,8 +244,9 @@ jobs:
         run: ./tests/fixtures/down.sh
 
   # Dependency policy: licenses, advisories, bans, sources (deny.toml), npm audit
-  # and the npm license allow list. Skipped with the builds on website/Markdown-only
-  # changes: none of its inputs (manifests, lockfiles, deny.toml, notices) can change.
+  # and the npm license allow list. Runs and skips with the builds: on a
+  # docs/website/Markdown-only change none of its inputs (manifests, lockfiles,
+  # deny.toml, notices) can change.
   deps:
     name: dependency policy
     needs: changes
@@ -321,3 +413,25 @@ jobs:
           fi
           printf '%s\n' "$PERSONAL_SCAN_PATTERNS" > "$RUNNER_TEMP/personal-patterns"
           scripts/scan-personal.sh --patterns "$RUNNER_TEMP/personal-patterns"
+
+  # The one check to require on main (ruleset: require a pull request and the
+  # status check "release gate (main)", branches up to date). Named after the
+  # base branch, so a pull request into dev never produces "release gate
+  # (main)". It always runs, and passes only if the matrix and dependency
+  # policy succeeded, or were skipped because `changes` found no code.
+  gate:
+    name: release gate (${{ github.base_ref || github.ref_name }})
+    needs: [changes, test, deps, workflows, scan]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: All required jobs passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            .changes.result == "success" and .workflows.result == "success" and .scan.result == "success" and
+            (if .changes.outputs.code == "true"
+             then .test.result == "success" and .deps.result == "success"
+             else .test.result == "skipped" and .deps.result == "skipped" end)' <<<"$NEEDS"
