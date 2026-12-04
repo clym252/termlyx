@@ -58,6 +58,6 @@ tracing-log = "0.2"
 # TLS for the stub server (a fake "server" with its own certificate).
 tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
 # Seeded RNG for the deterministic convergence simulation.
-rand_chacha = "0.9"
+rand_chacha = "0.10"
 # The simulation reads a record's HLC and dirty flag (no API exposes them).
 rusqlite = { workspace = true }
