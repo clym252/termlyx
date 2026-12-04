@@ -3,7 +3,17 @@
 Versions are plain `X.Y.Z`, the same on every platform. Termlyx is in beta
 while the version starts with 0.
 
-## 0.1.2 (2026-11-28)
+## 0.1.3 (2026-12-03)
+
+Everything in 0.1.2, which was tagged but never published because its release
+build failed, plus dependency updates.
+
+- Dependencies: tauri 2.12.5, tokio-tungstenite 0.30, webpki-roots 1.0,
+  curve25519-dalek 5.1.0 (RUSTSEC-2026-0620; released builds never enabled
+  the affected AVX-512 code), react-resizable-panels 4.24.3 and smaller ones.
+- Release: the SBOM job creates its output folder.
+
+## 0.1.2 (2026-11-28, not published)
 
 Security hardening for the app, the vault and the sync server. Update the
 sync server first: a 0.1.2 app joining an unpinned server with a short code
