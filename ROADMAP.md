@@ -18,7 +18,7 @@ Work is taken from this file in order. What has shipped is in
 ## ✅ Security fixes (0.1.1 on 2026-11-24, 0.1.2 merged 2026-11-28)
 - [x] 0.1.1: sync security fix
 - [x] 0.1.2: app, vault and sync server hardening (see the changelog)
-- [ ] 0.1.2 tagged and published
+- [ ] 0.1.3 published (carries 0.1.2, whose release build failed)
 
 ## 🟡 Cheap pipeline, clean queue (now)
 - [x] `dev` branch: work merges there on local checks; `main` takes releases only
@@ -26,7 +26,7 @@ Work is taken from this file in order. What has shipped is in
 - [x] CodeQL weekly and on release pull requests, from a workflow file
 - [x] Dependency updates grouped weekly per ecosystem, into `dev`
 - [x] The open dependency updates applied in one batch
-- [ ] First release through the new flow
+- [x] First release through the new flow
 
 ## ⚪ Phones in the stores
 - [ ] iOS on TestFlight ([docs/store-release.md](docs/store-release.md))
