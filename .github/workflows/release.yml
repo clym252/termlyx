@@ -276,6 +276,8 @@ jobs:
           persist-credentials: false
       - id: v
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      # The action does not create the output file's directory.
+      - run: mkdir -p "$RUNNER_TEMP/sbom"
       # Scans the source tree (lockfiles); the output goes outside it.
       - name: Source SBOM (CycloneDX)
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
