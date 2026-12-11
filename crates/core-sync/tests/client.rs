@@ -39,6 +39,7 @@ fn material() -> AccountMaterial {
         secret_by_kek: vec![2; 73],
         secret_by_recovery: vec![3; 73],
         sealed_vault_key: vec![4; 81],
+        vault_key_by_account: None,
     }
 }
 

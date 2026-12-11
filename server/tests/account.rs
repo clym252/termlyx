@@ -7,7 +7,7 @@ use common::*;
 use core_proto::{
     AccountResp, CodeProof, CodeVerifyReq, CodeVerifyResp, ErrorCode, Event, KdfWire,
     PasswordChangeReq, PreloginReq, PreloginResp, RecoverReq, RecoveryResetReq, RecoveryUpdateReq,
-    RegisterReq, ShortCode, TokenResp, client_proof, verify_server_proof,
+    RegisterReq, ShortCode, TokenResp, VaultWrapReq, client_proof, verify_server_proof,
 };
 use serde::Serialize;
 
@@ -1595,4 +1595,57 @@ async fn code_verify_is_rate_limited_per_code_id() {
     let code = short_code(&srv).await;
     let res = verify(&srv, &code, false).await;
     assert_eq!(res.status, 200, "{}", String::from_utf8_lossy(&res.body));
+}
+
+#[tokio::test]
+async fn vault_wrap_is_set_once_and_served() {
+    let srv = spawn().await;
+    let a = register(&srv, "alice").await;
+    let token = &a.tokens.access_token;
+    assert_eq!(get_account(&srv, token).await.material.vault_key_by_account, None);
+
+    let put = |bytes: Vec<u8>| {
+        let req = VaultWrapReq {
+            vault_key_by_account: bytes,
+        };
+        let srv = &srv;
+        async move { send(srv, "PUT", "/v1/account/vault-wrap", token, None, Some(&req)).await }
+    };
+    assert_err(&put(vec![7; 72]).await, 400, ErrorCode::BadRequest);
+
+    let res = put(vec![7; 73]).await;
+    assert_eq!(res.status, 200, "{}", String::from_utf8_lossy(&res.body));
+    let got: AccountResp = res.json();
+    assert_eq!(got.material.vault_key_by_account, Some(vec![7; 73]));
+    assert_eq!(got.account_rev, 1, "nothing another device holds changed");
+
+    // The same bytes again is fine; other bytes never replace a stored wrap.
+    assert_eq!(put(vec![7; 73]).await.status, 200);
+    assert_err(&put(vec![8; 73]).await, 409, ErrorCode::Conflict);
+    let got = get_account(&srv, token).await;
+    assert_eq!(got.material.vault_key_by_account, Some(vec![7; 73]));
+
+    // The recovery-only token cannot write it.
+    let rec = recover_login(&srv, &a).await;
+    let req = VaultWrapReq {
+        vault_key_by_account: vec![9; 73],
+    };
+    let res = send(&srv, "PUT", "/v1/account/vault-wrap", &rec.access_token, None, Some(&req)).await;
+    assert_err(&res, 403, ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn register_stores_a_v2_wrap_and_checks_its_size() {
+    let srv = spawn().await;
+    let invite = srv.make_invite().await;
+    let mut req = register_req(&invite, "bob", 1, 1);
+    req.material.vault_key_by_account = Some(vec![3; 10]);
+    assert_err(&srv.post_json("/v1/register", &req).await, 400, ErrorCode::BadRequest);
+
+    req.material.vault_key_by_account = Some(vec![3; 73]);
+    let res = srv.post_json("/v1/register", &req).await;
+    assert_eq!(res.status, 200, "{}", String::from_utf8_lossy(&res.body));
+    let tokens: TokenResp = res.json();
+    let got = get_account(&srv, &tokens.access_token).await;
+    assert_eq!(got.material.vault_key_by_account, Some(vec![3; 73]));
 }
