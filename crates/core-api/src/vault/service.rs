@@ -315,10 +315,12 @@ impl VaultService {
     /// Keeps `unlocked` as the session, with its clock resumed past every
     /// HLC this vault has seen (its records and the inbound queue), so an
     /// edit made after a relock still sorts after rows already observed
-    /// from a device whose clock runs ahead.
+    /// from a device whose clock runs ahead. Never more than
+    /// [`core_model::MAX_LEAD_MS`] ahead of this device's clock, so a
+    /// far-future timestamp stored earlier cannot stop pushes for good.
     pub(super) fn set_unlocked(&mut self, unlocked: Unlocked) -> Result<(), VaultError> {
         if let Some(seen) = self.store.max_hlc(&unlocked.vault_id)? {
-            let last = unlocked.last_hlc.get().max(seen);
+            let last = unlocked.last_hlc.get().max(seen).capped_now();
             unlocked.last_hlc.set(last);
         }
         self.unlocked = Some(unlocked);
