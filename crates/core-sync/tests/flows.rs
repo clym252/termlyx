@@ -1139,6 +1139,7 @@ async fn join_refuses_a_weak_kdf_before_sending_an_auth_key() {
         url: fake.url.clone(),
         pin: Some(*pin.as_bytes()),
         token: [1; 32],
+        vault_check: None,
     };
     let err = flows::join_with_code(&b.vault, b.tokens(), &code, USER, pw(PW), false)
         .await

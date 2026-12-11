@@ -1602,14 +1602,27 @@ async fn vault_wrap_is_set_once_and_served() {
     let srv = spawn().await;
     let a = register(&srv, "alice").await;
     let token = &a.tokens.access_token;
-    assert_eq!(get_account(&srv, token).await.material.vault_key_by_account, None);
+    assert_eq!(
+        get_account(&srv, token).await.material.vault_key_by_account,
+        None
+    );
 
     let put = |bytes: Vec<u8>| {
         let req = VaultWrapReq {
             vault_key_by_account: bytes,
         };
         let srv = &srv;
-        async move { send(srv, "PUT", "/v1/account/vault-wrap", token, None, Some(&req)).await }
+        async move {
+            send(
+                srv,
+                "PUT",
+                "/v1/account/vault-wrap",
+                token,
+                None,
+                Some(&req),
+            )
+            .await
+        }
     };
     assert_err(&put(vec![7; 72]).await, 400, ErrorCode::BadRequest);
 
@@ -1630,7 +1643,15 @@ async fn vault_wrap_is_set_once_and_served() {
     let req = VaultWrapReq {
         vault_key_by_account: vec![9; 73],
     };
-    let res = send(&srv, "PUT", "/v1/account/vault-wrap", &rec.access_token, None, Some(&req)).await;
+    let res = send(
+        &srv,
+        "PUT",
+        "/v1/account/vault-wrap",
+        &rec.access_token,
+        None,
+        Some(&req),
+    )
+    .await;
     assert_err(&res, 403, ErrorCode::Forbidden);
 }
 
@@ -1640,7 +1661,11 @@ async fn register_stores_a_v2_wrap_and_checks_its_size() {
     let invite = srv.make_invite().await;
     let mut req = register_req(&invite, "bob", 1, 1);
     req.material.vault_key_by_account = Some(vec![3; 10]);
-    assert_err(&srv.post_json("/v1/register", &req).await, 400, ErrorCode::BadRequest);
+    assert_err(
+        &srv.post_json("/v1/register", &req).await,
+        400,
+        ErrorCode::BadRequest,
+    );
 
     req.material.vault_key_by_account = Some(vec![3; 73]);
     let res = srv.post_json("/v1/register", &req).await;

@@ -128,7 +128,9 @@ mod tests {
         let w = wrap_vault_key(&secret, &key, VAULT, 1);
         assert_eq!(w.len(), VAULT_WRAP_LEN);
         assert_eq!(
-            unwrap_vault_key(&secret, &w, VAULT, 1).unwrap().expose_secret(),
+            unwrap_vault_key(&secret, &w, VAULT, 1)
+                .unwrap()
+                .expose_secret(),
             &key
         );
         assert_eq!(
