@@ -546,7 +546,7 @@ async fn newer_server_protocol_is_update_client() {
     );
 
     // A join code from a newer app.
-    let mut bytes = vec![2u8, 0, 0];
+    let mut bytes = vec![3u8, 0, 0];
     bytes.extend_from_slice(&[7; 32]);
     bytes.extend_from_slice(&[0, 0]);
     let code = format!(

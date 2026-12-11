@@ -113,6 +113,16 @@ pub fn safety_code(vault_key: &[u8; 32], vault_id: &str) -> String {
         .join("-")
 }
 
+/// Whether two keys or checks are equal, in time that does not depend on
+/// where they first differ.
+pub fn ct_equal(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let diff = a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y));
+    std::hint::black_box(diff) == 0
+}
+
 #[cfg(test)]
 mod tests {
     use secrecy::ExposeSecret;
@@ -120,6 +130,13 @@ mod tests {
     use super::*;
 
     const VAULT: &str = "0198c0de-0000-7000-8000-000000000001";
+
+    #[test]
+    fn ct_equal_compares_whole_slices() {
+        assert!(ct_equal(&[1, 2, 3], &[1, 2, 3]));
+        assert!(!ct_equal(&[1, 2, 3], &[1, 2, 4]));
+        assert!(!ct_equal(&[1, 2, 3], &[1, 2]));
+    }
 
     #[test]
     fn wrap_round_trips_and_is_bound() {

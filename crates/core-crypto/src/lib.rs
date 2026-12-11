@@ -29,5 +29,6 @@ pub use keys::{
     random_key, recovery_auth_key, unwrap_secret, wrap_secret,
 };
 pub use vault_wrap::{
-    VAULT_CHECK_LEN, VAULT_WRAP_LEN, safety_code, unwrap_vault_key, vault_key_check, wrap_vault_key,
+    VAULT_CHECK_LEN, VAULT_WRAP_LEN, ct_equal, safety_code, unwrap_vault_key, vault_key_check,
+    wrap_vault_key,
 };
