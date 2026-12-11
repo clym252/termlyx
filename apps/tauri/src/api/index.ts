@@ -230,7 +230,7 @@ export function createTauriApi(mobile: boolean = IS_MOBILE): TetherApi {
     conflicts: {
       list: () => invoke("conflicts_list"),
       resolve: (id, resolution) => invoke("conflicts_resolve", { id, resolution }),
-      reveal: (id, side, field) => invoke("conflicts_reveal", { id, side, field }),
+      reveal: (id, side, field, password) => invoke("conflicts_reveal", { id, side, field, password }),
     },
     vault: {
       changePassword: (oldPassword, newPassword) =>

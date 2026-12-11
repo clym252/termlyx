@@ -1979,8 +1979,9 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
         conflictRecords.delete(id);
         resolvedConflicts.push({ id, resolution: clone(resolution) });
       },
-      async reveal(id, side: ConflictSide, field) {
+      async reveal(id, side: ConflictSide, field, pw) {
         requireVault();
+        if (pw !== password) throw apiError("wrongPassword", "wrong password");
         const { view, raw } = conflictRecord(id);
         if (!(SECRET_FIELDS[view.kind] ?? []).includes(field)) throw apiError("invalid", "not a secret field");
         const record = raw[side];

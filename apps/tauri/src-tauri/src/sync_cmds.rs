@@ -1203,16 +1203,22 @@ impl AppState {
     /// The value of one secret field of one version of a conflict, for the
     /// Conflicts view's reveal button. Together with the key export this is
     /// where a secret leaves the vault on purpose: one field at a time, only
-    /// fields the vault lists as secret (others are `invalid`).
+    /// fields the vault lists as secret (others are `invalid`). Like the key
+    /// export, it asks for the master password first: re-authentication
+    /// before every secret egress.
     pub async fn conflicts_reveal(
         &self,
         id: Id,
         side: ConflictSideDto,
         field: &str,
+        password: SecretString,
     ) -> Result<SecretString, CmdError> {
         let field = field.to_owned();
-        self.with_vault(move |v| Ok(v.reveal_conflict_field(id, side.into(), &field)?))
-            .await
+        self.with_vault(move |v| {
+            v.verify_password(&password)?;
+            Ok(v.reveal_conflict_field(id, side.into(), &field)?)
+        })
+        .await
     }
 }
 
@@ -1390,8 +1396,9 @@ pub async fn conflicts_reveal(
     id: Id,
     side: ConflictSideDto,
     field: String,
+    password: SecretString,
 ) -> Result<String, CmdError> {
-    let secret = state.conflicts_reveal(id, side, &field).await?;
+    let secret = state.conflicts_reveal(id, side, &field, password).await?;
     Ok(secret.expose_secret().to_owned())
 }
 

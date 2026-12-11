@@ -713,9 +713,12 @@ describe("sync, password change and conflicts (mock)", () => {
     expect(listed.other).toMatchObject({ label: "ops-b", password: { hasSecret: true } });
     expect(JSON.stringify(await api.conflicts.list())).not.toContain("CANARY");
 
-    expect(await api.conflicts.reveal(conflict.id, "other", "password")).toBe("CANARY-oth");
-    expect(await api.conflicts.reveal(conflict.id, "current", "password")).toBe("CANARY-cur");
-    expect((await apiError(api.conflicts.reveal(conflict.id, "other", "label"))).code).toBe("invalid");
+    expect((await apiError(api.conflicts.reveal(conflict.id, "other", "password", "nope"))).code).toBe(
+      "wrongPassword",
+    );
+    expect(await api.conflicts.reveal(conflict.id, "other", "password", "pw")).toBe("CANARY-oth");
+    expect(await api.conflicts.reveal(conflict.id, "current", "password", "pw")).toBe("CANARY-cur");
+    expect((await apiError(api.conflicts.reveal(conflict.id, "other", "label", "pw"))).code).toBe("invalid");
 
     expect(
       (await apiError(api.conflicts.resolve(conflict.id, { fields: ["nope"] }))).code,
@@ -736,6 +739,6 @@ describe("sync, password change and conflicts (mock)", () => {
       other: null,
     });
     expect(gone.changedFields).toEqual(["id", "label"]);
-    expect((await apiError(api.conflicts.reveal(gone.id, "other", "password"))).code).toBe("invalid");
+    expect((await apiError(api.conflicts.reveal(gone.id, "other", "password", "pw"))).code).toBe("invalid");
   });
 });

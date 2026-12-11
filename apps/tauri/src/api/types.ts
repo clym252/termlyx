@@ -776,8 +776,11 @@ export interface SyncApi {
 export interface ConflictsApi {
   list(): Promise<Conflict[]>;
   resolve(id: Id, resolution: Resolution): Promise<void>;
-  /** The value of one secret field (`password`, `private_openssh`, `passphrase`) of one version. */
-  reveal(id: Id, side: ConflictSide, field: string): Promise<string>;
+  /**
+   * The value of one secret field (`password`, `private_openssh`, `passphrase`)
+   * of one version, after the master password (`wrongPassword` otherwise).
+   */
+  reveal(id: Id, side: ConflictSide, field: string, password: string): Promise<string>;
 }
 
 export interface VaultApi {
