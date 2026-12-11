@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use core_crypto::{
-    CryptoError, KdfParams, MasterKeys, derive_master, new_recovery_key, parse_recovery_key,
-    recovery_auth_key, unwrap_secret, wrap_secret,
+    CryptoError, KdfParams, MasterKeys, VAULT_CHECK_LEN, ct_equal, derive_master, new_recovery_key,
+    parse_recovery_key, recovery_auth_key, unwrap_secret, vault_key_check, wrap_secret,
 };
 use core_model::{Hlc, Id};
 use core_proto::{AccountMaterial, KdfWire};
@@ -184,6 +184,11 @@ fn account_from_material(
         secret_by_recovery: size(&m.secret_by_recovery, WRAP_LEN, "recovery wrap")?,
         sealed_vault_key: size(&m.sealed_vault_key, SEALED_LEN, "sealed vault key")?,
         secret_by_device: None,
+        vault_key_by_account: m
+            .vault_key_by_account
+            .as_deref()
+            .map(|w| size(w, WRAP_LEN, "vault key wrap"))
+            .transpose()?,
     })
 }
 
@@ -196,6 +201,7 @@ fn material_of(a: &Account) -> AccountMaterial {
         secret_by_kek: a.secret_by_kek.clone(),
         secret_by_recovery: a.secret_by_recovery.clone(),
         sealed_vault_key: a.sealed_vault_key.clone(),
+        vault_key_by_account: a.vault_key_by_account.clone(),
     }
 }
 
@@ -266,6 +272,43 @@ fn write_account(store: &Store, a: &Account) -> Result<(), VaultError> {
     store.account_put(keys::SECRET_BY_KEK, &a.secret_by_kek)?;
     store.account_put(keys::SECRET_BY_RECOVERY, &a.secret_by_recovery)?;
     store.account_put(keys::SEALED_VAULT_KEY, &a.sealed_vault_key)?;
+    match &a.vault_key_by_account {
+        Some(w) => store.account_put(keys::VAULT_KEY_BY_ACCOUNT, w)?,
+        None => store.account_delete(keys::VAULT_KEY_BY_ACCOUNT)?,
+    }
+    Ok(())
+}
+
+/// Format v2 proof of a joined vault key: the account's v2 wrap opened to it
+/// (`open_account` checked that), or it matches the add-device code's
+/// check. Refuses a key that differs from the code's check. Returns whether
+/// the key is proven.
+fn prove_joined_key(
+    acct: &Account,
+    unlocked: &super::service::Unlocked,
+    expected_check: Option<&[u8; VAULT_CHECK_LEN]>,
+) -> Result<bool, VaultError> {
+    if let Some(expected) = expected_check {
+        let check = vault_key_check(
+            unlocked.vault_key.expose_secret(),
+            &acct.vault_id.to_string(),
+        );
+        if !ct_equal(&check, expected) {
+            return Err(VaultError::BadMaterial(
+                "the vault key does not match the add-device code",
+            ));
+        }
+    }
+    Ok(acct.vault_key_by_account.is_some() || expected_check.is_some())
+}
+
+/// Records whether this device's vault key is proven (format v2).
+fn write_key_proof(store: &Store, proven: bool) -> Result<(), VaultError> {
+    if proven {
+        store.account_delete(keys::VAULT_KEY_UNCONFIRMED)?;
+    } else {
+        store.account_put(keys::VAULT_KEY_UNCONFIRMED, &[1])?;
+    }
     Ok(())
 }
 
@@ -590,11 +633,18 @@ impl VaultService {
     /// Creates this (empty, uninitialized) vault from server material `m`
     /// with HLC node `node`, after checking that `password` opens it. Leaves
     /// it unlocked. Runs Argon2 (blocking).
+    ///
+    /// Format v2: `expected_check` is the vault key check from a version 2
+    /// add-device code; a key that differs is refused
+    /// ([`VaultError::BadMaterial`]). A key with neither that check nor the
+    /// account's v2 wrap is kept as unconfirmed
+    /// ([`vault_key_unconfirmed`](Self::vault_key_unconfirmed)).
     pub fn join(
         &mut self,
         m: &AccountMaterial,
         password: SecretString,
         node: u16,
+        expected_check: Option<&[u8; VAULT_CHECK_LEN]>,
     ) -> Result<(), VaultError> {
         if self.vault_id.is_some() {
             return Err(VaultError::AlreadyInitialized);
@@ -603,8 +653,12 @@ impl VaultService {
         let (_, secret) = open_with_password(&acct, &password)?;
         let unlocked = open_account(&acct, &secret)
             .map_err(|_| VaultError::BadMaterial("keys do not match"))?;
+        let proven = prove_joined_key(&acct, &unlocked, expected_check)?;
         let store = &self.store;
-        store.atomically(|| write_account(store, &acct))?;
+        store.atomically(|| -> Result<(), VaultError> {
+            write_account(store, &acct)?;
+            write_key_proof(store, proven)
+        })?;
         self.vault_id = Some(acct.vault_id);
         self.set_unlocked(unlocked)
     }
@@ -615,24 +669,28 @@ impl VaultService {
     /// `<file>.before-join-YYYY-MM-DD` next to it, then in one transaction
     /// deletes every record, the account and the sync state and writes the
     /// new account. Returns the backup's path. Leaves the vault unlocked.
+    /// `expected_check` works as in [`join`](Self::join).
     pub fn replace_with_join(
         &mut self,
         m: &AccountMaterial,
         password: SecretString,
         node: u16,
+        expected_check: Option<&[u8; VAULT_CHECK_LEN]>,
     ) -> Result<PathBuf, VaultError> {
         let old_id = self.vault_id.ok_or(VaultError::NotInitialized)?;
         let acct = account_from_material(m, node, &self.kdf_floor()?)?;
         let (_, secret) = open_with_password(&acct, &password)?;
         let unlocked = open_account(&acct, &secret)
             .map_err(|_| VaultError::BadMaterial("keys do not match"))?;
+        let proven = prove_joined_key(&acct, &unlocked, expected_check)?;
         let backup = backup_path(&self.store.path()?);
         self.store.copy_to(&backup)?;
         self.unlocked = None;
         let store = &self.store;
         store.atomically(|| -> Result<(), VaultError> {
             store.wipe()?;
-            write_account(store, &acct)
+            write_account(store, &acct)?;
+            write_key_proof(store, proven)
         })?;
         if old_id != acct.vault_id {
             // Quick unlock belonged to the old vault; its wrap is gone.
@@ -654,12 +712,18 @@ impl VaultService {
     /// a pending full resync). Every record stays: the resync pulls the
     /// server's copy, keeps local edits that are newer, and pushes what the
     /// server lacks. Leaves the vault unlocked. Runs Argon2 (blocking).
+    ///
+    /// Format v2: when the server's material has no v2 wrap, this device's
+    /// own wrap is kept, so the server's sealed key must open to the key
+    /// this device already holds. `expected_check` works as in
+    /// [`join`](Self::join); a key proven now clears an unconfirmed mark.
     pub fn rejoin(
         &mut self,
         m: &AccountMaterial,
         password: SecretString,
         node: u16,
         sync_state: &[(&str, &[u8])],
+        expected_check: Option<&[u8; VAULT_CHECK_LEN]>,
     ) -> Result<(), VaultError> {
         let local = self.load_account()?;
         let mut acct = account_from_material(m, node, &self.kdf_floor()?)?;
@@ -669,9 +733,13 @@ impl VaultService {
         if acct.public != local.public {
             return Err(VaultError::BadMaterial("account key differs"));
         }
+        if acct.vault_key_by_account.is_none() {
+            acct.vault_key_by_account = local.vault_key_by_account.clone();
+        }
         let (_, secret) = open_with_password(&acct, &password)?;
         let unlocked = open_account(&acct, &secret)
             .map_err(|_| VaultError::BadMaterial("keys do not match"))?;
+        let proven = prove_joined_key(&acct, &unlocked, expected_check)?;
         // The password proved the server's password wrap, not its recovery
         // wrap: a differing one waits beside the local one.
         let server_recovery = (acct.secret_by_recovery != local.secret_by_recovery)
@@ -681,6 +749,9 @@ impl VaultService {
             write_account(store, &acct)?;
             if let Some(wrap) = &server_recovery {
                 store.account_put(keys::PENDING_SECRET_BY_RECOVERY, wrap)?;
+            }
+            if proven {
+                write_key_proof(store, true)?;
             }
             store.sync_clear()?;
             store.reset_revs()?;

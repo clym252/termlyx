@@ -134,6 +134,20 @@ pub struct AccountMaterial {
     pub secret_by_recovery: Vec<u8>,
     #[serde(with = "b64")]
     pub sealed_vault_key: Vec<u8>,
+    /// Format v2: the vault key wrapped under the account secret (73 bytes),
+    /// which a server cannot forge. Absent on a v1 account; older clients
+    /// ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "b64_opt")]
+    pub vault_key_by_account: Option<Vec<u8>>,
+}
+
+/// `PUT /v1/account/vault-wrap`: a device uploads the format v2 vault key
+/// wrap of a v1 account (`docs/protocol.md`, "Format v2 upgrade").
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultWrapReq {
+    #[serde(with = "b64")]
+    pub vault_key_by_account: Vec<u8>,
 }
 
 /// `POST /v1/prelogin`.
@@ -611,6 +625,7 @@ mod tests {
                 secret_by_kek: vec![2],
                 secret_by_recovery: vec![3],
                 sealed_vault_key: vec![4],
+                vault_key_by_account: None,
                 vault_id: "v".into(),
                 key_version: 1,
             },
@@ -716,6 +731,7 @@ mod tests {
             secret_by_kek: vec![2],
             secret_by_recovery: vec![3],
             sealed_vault_key: vec![4],
+            vault_key_by_account: None,
         };
         let reg = RegisterReq {
             invite_token: vec![0xAA; 3],
@@ -828,6 +844,7 @@ mod tests {
             secret_by_kek: canary.clone(),
             secret_by_recovery: canary.clone(),
             sealed_vault_key: canary.clone(),
+            vault_key_by_account: None,
         };
         let dumps = [
             format!("{material:?}"),

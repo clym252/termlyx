@@ -7,8 +7,8 @@ use std::cell::Cell;
 use std::path::Path;
 
 use core_crypto::{
-    AccountKeys, KdfParams, derive_master, generate_account, new_recovery_key, open_vault_key,
-    random_key, seal_vault_key, wrap_secret,
+    AccountKeys, KdfParams, ct_equal, derive_master, generate_account, new_recovery_key,
+    open_vault_key, random_key, seal_vault_key, unwrap_vault_key, wrap_secret, wrap_vault_key,
 };
 use core_model::{Hlc, Id};
 use core_store::Store;
@@ -45,6 +45,16 @@ pub(super) mod keys {
     pub const HELLO_CHALLENGE: &str = "quick_unlock.hello_challenge";
     /// 81 bytes: the vault key HPKE-sealed to the account public key.
     pub const SEALED_VAULT_KEY: &str = "vault_key.sealed";
+    /// 73 bytes, optional (format v2): the vault key wrapped under a key
+    /// derived from the account secret, so only a holder of the account
+    /// secret can make it. When present it must open to the same key as
+    /// `vault_key.sealed`.
+    pub const VAULT_KEY_BY_ACCOUNT: &str = "vault_key.account";
+    /// Optional, 1 byte (format v2): present while this device holds a vault
+    /// key it joined without proof (no v2 wrap and no add-device code check).
+    /// Such a device shows the safety code and never makes the v2 wrap until
+    /// the person confirms the code. Not secret.
+    pub const VAULT_KEY_UNCONFIRMED: &str = "vault_key.unconfirmed";
     /// 28 bytes, optional: the `kdf` of a password wrap from the sync server
     /// that has not opened on this device yet (`install_account_material`).
     pub const PENDING_KDF: &str = "pending.kdf";
@@ -82,6 +92,8 @@ pub(super) struct Account {
     pub secret_by_recovery: Vec<u8>,
     pub sealed_vault_key: Vec<u8>,
     pub secret_by_device: Option<Vec<u8>>,
+    /// Format v2 wrap of the vault key under the account secret.
+    pub vault_key_by_account: Option<Vec<u8>>,
 }
 
 /// Key material held while the vault is unlocked. Dropping it zeroizes both
@@ -236,6 +248,12 @@ impl VaultService {
             account.secret.expose_secret(),
             &wrap_label("recovery", vault_id),
         );
+        let by_account = wrap_vault_key(
+            account.secret.expose_secret(),
+            vault_key.expose_secret(),
+            &vault_id.to_string(),
+            KEY_VERSION,
+        );
 
         let store = &self.store;
         store.atomically(|| -> Result<(), VaultError> {
@@ -247,6 +265,7 @@ impl VaultService {
             store.account_put(keys::SECRET_BY_KEK, &by_kek)?;
             store.account_put(keys::SECRET_BY_RECOVERY, &by_recovery)?;
             store.account_put(keys::SEALED_VAULT_KEY, &sealed)?;
+            store.account_put(keys::VAULT_KEY_BY_ACCOUNT, &by_account)?;
             Ok(())
         })?;
 
@@ -322,7 +341,8 @@ impl VaultService {
             unlocked.last_hlc.set(last);
         }
         self.unlocked = Some(unlocked);
-        Ok(())
+        // Format v2: a vault from before it gets its wrap on this unlock.
+        self.upgrade_vault_wrap()
     }
 
     /// Locks the vault: the vault key and account secret are zeroized
@@ -354,6 +374,7 @@ impl VaultService {
             secret_by_recovery: need(keys::SECRET_BY_RECOVERY)?,
             sealed_vault_key: need(keys::SEALED_VAULT_KEY)?,
             secret_by_device: get(keys::SECRET_BY_DEVICE)?,
+            vault_key_by_account: get(keys::VAULT_KEY_BY_ACCOUNT)?,
         })
     }
 }
@@ -369,6 +390,23 @@ pub(super) fn open_account(
     }
     let vault_key = open_vault_key(&account, &acct.sealed_vault_key, &acct.vault_id.to_string())
         .map_err(|_| VaultError::BadAccount("sealed vault key does not open"))?;
+    if let Some(wrap) = &acct.vault_key_by_account {
+        // Format v2: the sealed key must be the one the account secret's
+        // holder wrapped. Anyone who knows the account public key can seal
+        // a key; only the account secret can make this wrap.
+        let wrapped = unwrap_vault_key(
+            account.secret.expose_secret(),
+            wrap,
+            &acct.vault_id.to_string(),
+            acct.key_version,
+        )
+        .map_err(|_| VaultError::BadAccount("vault key wrap does not open"))?;
+        if !ct_equal(wrapped.expose_secret(), vault_key.expose_secret()) {
+            return Err(VaultError::BadAccount(
+                "sealed vault key differs from the account's wrap",
+            ));
+        }
+    }
     Ok(Unlocked {
         vault_id: acct.vault_id,
         key_version: acct.key_version,

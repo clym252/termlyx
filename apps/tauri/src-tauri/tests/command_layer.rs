@@ -761,6 +761,8 @@ fn output_samples() -> Vec<(&'static str, Value)> {
             to(&JoinOutcome {
                 backup: Some("/b".into()),
                 reconnected: false,
+                key_proven: true,
+                safety_code: Some("ABCD-EFGH-JKLM-NOPQ".into()),
             }),
         ),
         (
@@ -776,6 +778,7 @@ fn output_samples() -> Vec<(&'static str, Value)> {
                 code: "tether1-x".into(),
                 server: "https://sync.example".into(),
                 expires_at: 7,
+                safety_code: Some("ABCD-EFGH-JKLM-NOPQ".into()),
             }),
         ),
         (

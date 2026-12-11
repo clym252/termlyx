@@ -664,6 +664,13 @@ export interface JoinResult {
   backup: string | null;
   /** This device's own vault was reconnected to sync (it is the synced vault): its records stayed. */
   reconnected: boolean;
+  /**
+   * The vault key was proven (vault format v2: the account's key wrap, or the add-device code's
+   * check). When false, compare `safetyCode` with another device of this vault.
+   */
+  keyProven: boolean;
+  /** This vault's safety code (`ABCD-EFGH-JKLM-NOPQ`), a one-way fingerprint of the vault key; null while locked. */
+  safetyCode: string | null;
 }
 
 /** The account has a new password; nothing was written here. The device needs an add-device code to join. */
@@ -679,6 +686,8 @@ export interface LinkCode {
   server: string;
   /** Unix ms. */
   expiresAt: number;
+  /** This vault's safety code, for the new device to compare; null while locked. Not a secret. */
+  safetyCode: string | null;
 }
 
 export interface Device {
@@ -1191,9 +1200,9 @@ export const DTO_FIELDS: Record<string, readonly string[]> = {
   "RecoveryChoice.new": fields<WithKey<RecoveryChoice, "new">>()("new"),
   EnableResult: fields<EnableResult>()("newRecoveryKey"),
   EnableError: fields<EnableError>()("code", "message", "refs", "newRecoveryKey"),
-  JoinResult: fields<JoinResult>()("backup", "reconnected"),
+  JoinResult: fields<JoinResult>()("backup", "reconnected", "keyProven", "safetyCode"),
   RecoverResult: fields<RecoverResult>()("needsDeviceCode", "server"),
-  LinkCode: fields<LinkCode>()("code", "server", "expiresAt"),
+  LinkCode: fields<LinkCode>()("code", "server", "expiresAt", "safetyCode"),
   Device: fields<Device>()("id", "name", "platform", "createdAt", "lastSeen", "current"),
   Conflict: fields<Conflict>()(
     "id",
