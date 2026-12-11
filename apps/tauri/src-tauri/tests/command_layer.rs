@@ -3003,10 +3003,14 @@ async fn conflicts_list_masks_secrets() {
     };
     let reveal = |side, field: &str| reveal_with(side, field, master());
     assert_eq!(
-        reveal_with(ConflictSideDto::Other, "password", secret(&fresh_password()))
-            .await
-            .unwrap_err()
-            .code,
+        reveal_with(
+            ConflictSideDto::Other,
+            "password",
+            secret(&fresh_password())
+        )
+        .await
+        .unwrap_err()
+        .code,
         "wrongPassword"
     );
     assert_eq!(

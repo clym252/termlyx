@@ -364,7 +364,10 @@ mod tests {
         .unwrap();
         assert_eq!(
             c.trusted_proxies,
-            ["172.18.0.1".parse::<IpAddr>().unwrap(), "::1".parse().unwrap()]
+            [
+                "172.18.0.1".parse::<IpAddr>().unwrap(),
+                "::1".parse().unwrap()
+            ]
         );
         assert!(
             Config::from_lookup(lookup(&[
