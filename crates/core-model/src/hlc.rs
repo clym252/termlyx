@@ -23,7 +23,42 @@ pub struct Hlc {
     pub node: u16,
 }
 
+/// How far ahead of this device's clock a timestamp may move it. The sync
+/// server refuses pushes more than an hour ahead of its own clock, so a
+/// clock moved past that (by a remote row it was sent) would make every
+/// later push fail. Half an hour leaves room for honest clock drift.
+pub const MAX_LEAD_MS: u64 = 30 * 60 * 1000;
+
 impl Hlc {
+    /// `self`, or the latest timestamp at most [`MAX_LEAD_MS`] after
+    /// `wall_ms` if `self` is later than that. Remote timestamps go through
+    /// this before they advance the local clock, so a row from the far
+    /// future (a bad peer clock or a dishonest server) cannot push it past
+    /// what the server accepts.
+    #[must_use]
+    pub fn capped_at(self, wall_ms: u64) -> Hlc {
+        let limit = wall_ms.saturating_add(MAX_LEAD_MS);
+        if self.wall_ms > limit {
+            Hlc {
+                wall_ms: limit,
+                counter: 0,
+                node: self.node,
+            }
+        } else {
+            self
+        }
+    }
+
+    /// [`Hlc::capped_at`] with the system clock.
+    #[must_use]
+    pub fn capped_now(self) -> Hlc {
+        let wall_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+            .unwrap_or(0);
+        self.capped_at(wall_ms)
+    }
+
     /// Next timestamp for `node`, strictly greater than `last`, using the system clock.
     pub fn now(last: &Hlc, node: u16) -> Hlc {
         let wall_ms = SystemTime::now()
@@ -331,6 +366,33 @@ mod tests {
                 node: 1
             }
         );
+    }
+
+    #[test]
+    fn capped_at_limits_far_future_timestamps_only() {
+        let now = 1_700_000_000_000;
+        let near = Hlc {
+            wall_ms: now + MAX_LEAD_MS,
+            counter: 7,
+            node: 2,
+        };
+        assert_eq!(near.capped_at(now), near);
+        let far = Hlc {
+            wall_ms: u64::MAX / 2,
+            counter: 9,
+            node: 2,
+        };
+        let capped = far.capped_at(now);
+        assert_eq!(capped.wall_ms, now + MAX_LEAD_MS);
+        assert_eq!(capped.counter, 0);
+        assert!(capped < far);
+        // A clock that observes the capped value stays within the lead.
+        let last = Hlc {
+            wall_ms: now,
+            counter: 0,
+            node: 1,
+        };
+        assert!(Hlc::observe(&last, &capped, 1, now).wall_ms <= now + MAX_LEAD_MS);
     }
 
     #[test]

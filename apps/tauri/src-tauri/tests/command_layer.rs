@@ -2994,13 +2994,25 @@ async fn conflicts_list_masks_secrets() {
     assert_eq!(c.current.as_ref().unwrap()["label"], json!("ops-a"));
     assert_eq!(c.other.as_ref().unwrap()["label"], json!("ops-b"));
 
-    // Reveal is the one way a secret comes out, one field at a time, and
-    // only for secret fields.
-    let reveal = |side, field: &str| {
+    // Reveal is the one way a secret comes out, one field at a time, only
+    // for secret fields, and only after the master password.
+    let reveal_with = |side, field: &str, password: SecretString| {
         let state = p.b.state.clone();
         let (id, field) = (c.id, field.to_owned());
-        async move { state.conflicts_reveal(id, side, &field).await }
+        async move { state.conflicts_reveal(id, side, &field, password).await }
     };
+    let reveal = |side, field: &str| reveal_with(side, field, master());
+    assert_eq!(
+        reveal_with(
+            ConflictSideDto::Other,
+            "password",
+            secret(&fresh_password())
+        )
+        .await
+        .unwrap_err()
+        .code,
+        "wrongPassword"
+    );
     assert_eq!(
         reveal(ConflictSideDto::Other, "password")
             .await

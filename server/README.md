@@ -73,9 +73,14 @@ A `self-signed` server behind a TLS proxy (clients see the proxy's certificate,
 not the server's) also needs `TERMLYX_BEHIND_PROXY=1`, or setup and invite
 short codes are refused: a client reaching the server directly always pins it.
 
+Behind any proxy, set `TERMLYX_TRUSTED_PROXIES` to the proxy's address (a comma
+list) so rate limits use the client in its `X-Forwarded-For` header instead of
+the one proxy address every client shares. Without it the header is ignored.
+
 Certificate files must be inside the data volume. The same settings can live in
 `/data/server.toml` (keys `tls`, `tls_cert`, `tls_key`, `url`, `bind`, `names`,
-`ips`, `allow_plain_remote`, `behind_proxy`); the environment wins.
+`ips`, `allow_plain_remote`, `behind_proxy`, `trusted_proxies`); the
+environment wins.
 
 ## Storage limit
 
