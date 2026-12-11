@@ -63,6 +63,11 @@ Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Termlyx is free for personal and other noncommercial use under the
+[PolyForm Noncommercial License 1.0.0](LICENSE). Businesses and other
+commercial users need a commercial licence: see [COMMERCIAL.md](COMMERCIAL.md).
+
+Termlyx 0.1.3 and earlier were released under Apache-2.0 and stay under it.
+Third-party code keeps its own licence; see [NOTICE](NOTICE).
 
 Tether was the working name; internal identifiers keep it.
