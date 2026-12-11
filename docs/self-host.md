@@ -356,6 +356,14 @@ Let the proxy handle TLS and run the server without it:
 `TERMLYX_ALLOW_PLAIN` is needed because the server listens on a non-loopback
 address. Point the proxy at port 8443 of the container.
 
+Behind a proxy every request comes from the proxy's address, so the per-address
+limits on sign-in and code attempts would be shared by all your devices. Set
+`TERMLYX_TRUSTED_PROXIES` to the proxy's address as the server sees it (for
+example the Docker network gateway, `172.18.0.1`; a comma list for several) and
+have the proxy set `X-Forwarded-For`. The server then limits by the client the
+proxy names. Never list an address that clients can reach the server from
+directly: anyone connecting from it could claim any address.
+
 The proxy's certificate must be **publicly trusted** for the name in
 `TERMLYX_URL`: the app checks it against the public authorities it ships with
 and never against your devices' own trust store, and with TLS off there is no

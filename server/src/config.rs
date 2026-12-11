@@ -12,13 +12,14 @@
 //! | `TERMLYX_URL` | public URL put into full codes | `https://{first name}` if names are set, else none |
 //! | `TERMLYX_ALLOW_PLAIN` | allow `off` on a non-loopback address | `false` |
 //! | `TERMLYX_BEHIND_PROXY` | `self-signed` behind a TLS proxy: accept short codes redeemed without the pin | `false` |
+//! | `TERMLYX_TRUSTED_PROXIES` | comma list of reverse-proxy IPs whose `X-Forwarded-For` names the client for rate limits | none |
 //! | `TERMLYX_VAULT_QUOTA_MB` | most sealed-record bytes one vault may store, MiB; `0` for no limit | `256` |
 //!
 //! Every variable is also read as `TETHER_X` when `TERMLYX_X` is unset.
 //!
 //! `server.toml` uses the lowercase keys `bind`, `tls`, `tls_cert`, `tls_key`,
 //! `names`, `ips`, `url`, `allow_plain_remote`, `behind_proxy`,
-//! `vault_quota_mb`. The data directory itself can
+//! `trusted_proxies`, `vault_quota_mb`. The data directory itself can
 //! only come from the environment.
 
 use std::net::{IpAddr, SocketAddr};
@@ -92,6 +93,11 @@ pub struct Config {
     /// certificate and redeem short codes unpinned. Without it such proofs
     /// are refused: clients reaching this server directly always pin.
     pub behind_proxy: bool,
+    /// Reverse proxies in front of the server. A request from one of these
+    /// addresses is rate-limited by the client in its `X-Forwarded-For`
+    /// header instead of by the proxy's own address (which every client
+    /// would share). Empty: the header is ignored.
+    pub trusted_proxies: Vec<IpAddr>,
     /// Most bytes of sealed records one vault may hold; `0` for no limit.
     pub vault_quota_bytes: u64,
 }
@@ -111,6 +117,7 @@ struct FileConfig {
     url: Option<String>,
     allow_plain_remote: Option<bool>,
     behind_proxy: Option<bool>,
+    trusted_proxies: Option<Vec<String>>,
     vault_quota_mb: Option<u64>,
 }
 
@@ -150,6 +157,7 @@ impl Config {
             public_url: None,
             allow_plain_remote: false,
             behind_proxy: false,
+            trusted_proxies: vec![],
             vault_quota_bytes: DEFAULT_VAULT_QUOTA_MB << 20,
         }
     }
@@ -247,6 +255,18 @@ impl Config {
             None => file.behind_proxy.unwrap_or(false),
         };
 
+        let trusted_proxies = match get("TERMLYX_TRUSTED_PROXIES") {
+            Some(v) => split_list(&v),
+            None => file.trusted_proxies.unwrap_or_default(),
+        };
+        let trusted_proxies = trusted_proxies
+            .iter()
+            .map(|s| {
+                s.parse::<IpAddr>()
+                    .map_err(|e| invalid("TERMLYX_TRUSTED_PROXIES", format!("{s}: {e}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
         // Explicit names keep the legacy `https://{first name}` default so
         // existing deployments keep making the same codes.
         let public_url = get("TERMLYX_URL")
@@ -273,6 +293,7 @@ impl Config {
             public_url,
             allow_plain_remote,
             behind_proxy,
+            trusted_proxies,
             vault_quota_bytes,
         };
         cfg.check()?;
@@ -335,6 +356,23 @@ mod tests {
         ]))
         .unwrap();
         assert!(c.behind_proxy);
+        assert!(c.trusted_proxies.is_empty());
+        let c = Config::from_lookup(lookup(&[
+            ("TERMLYX_DATA", dir.path().to_str().unwrap()),
+            ("TERMLYX_TRUSTED_PROXIES", "172.18.0.1, ::1"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            c.trusted_proxies,
+            ["172.18.0.1".parse::<IpAddr>().unwrap(), "::1".parse().unwrap()]
+        );
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("TERMLYX_DATA", dir.path().to_str().unwrap()),
+                ("TERMLYX_TRUSTED_PROXIES", "proxy.lan"),
+            ]))
+            .is_err()
+        );
         assert_eq!(
             Config::from_lookup(lookup(&[("HOME", "/h")]))
                 .unwrap()
