@@ -3,6 +3,24 @@
 Versions are plain `X.Y.Z`, the same on every platform. Termlyx is in beta
 while the version starts with 0.
 
+## Unreleased
+
+Security fixes from a code review. Update the sync server too if it sits
+behind a reverse proxy (see `trusted_proxies` in `docs/self-host.md`).
+
+- App: revealing a secret in a sync conflict asks for the master password.
+- App: channels the server opens without being asked are refused.
+- Vault: a timestamp from the server can move the local clock at most 30
+  minutes ahead, so a bad clock can no longer block pushes.
+- Vault: rejoining refuses server material whose sealed vault key differs
+  from the one this device holds.
+- Server: `TERMLYX_TRUSTED_PROXIES` lets the per-IP rate limit see the real
+  client behind a reverse proxy. Off by default.
+- Keys: Generate key warns on ECDSA P-256 and RSA 2048; Ed25519 stays the
+  default.
+- Dependencies: the npm group (vite 8.4.1, vitest 5.1.2, playwright 1.65.2,
+  plugin-dialog 2.9.0, react-resizable-panels 4.27.0).
+
 ## 0.1.3 (2026-12-03)
 
 Everything in 0.1.2, which was tagged but never published because its release
