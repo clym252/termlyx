@@ -678,3 +678,20 @@ fn rejoin_keeps_records_and_installs_the_servers_material() {
     ));
     a.unlock(pw("new")).unwrap();
 }
+
+#[test]
+fn rejoin_refuses_a_vault_key_that_differs_from_the_devices() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut a, _) = created(&dir);
+    let mut forged = a.account_material().unwrap();
+    // Same account key pair and password, but the server sealed a vault key
+    // of its own choosing. HPKE base mode cannot tell, so rejoin must.
+    let account_public: [u8; 32] = forged.account_public.as_slice().try_into().unwrap();
+    forged.sealed_vault_key =
+        core_crypto::seal_vault_key(&account_public, &[7u8; 32], &forged.vault_id).unwrap();
+    assert!(matches!(
+        a.rejoin(&forged, pw("old"), 4, &[]),
+        Err(VaultError::BadMaterial(_))
+    ));
+    assert!(a.is_unlocked(), "the device stays as it was");
+}
