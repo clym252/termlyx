@@ -11,9 +11,11 @@ of a paid product or service.
 
 ## Getting a commercial licence
 
-Contact: TODO, add the contact email or form for commercial licences.
+Commercial licences are coming soon. Pricing is expected to be around
+$8 per user per month for teams. Nothing is final yet: terms, pricing and
+seat counts may change before launch.
 
-Terms, pricing and seat counts: TODO.
+To ask about a commercial licence, email jazzlabs@clym.ca.
 
 ## Earlier versions
 
