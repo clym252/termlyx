@@ -3,6 +3,13 @@
 Versions are plain `X.Y.Z`, the same on every platform. Termlyx is in beta
 while the version starts with 0.
 
+## Unreleased
+
+- Licence: Termlyx moves from Apache-2.0 to the PolyForm Noncommercial
+  License 1.0.0. Personal and other noncommercial use stays free; commercial
+  use needs a commercial licence (COMMERCIAL.md). 0.1.3 and earlier stay
+  under Apache-2.0. The vendored russh stays Apache-2.0.
+
 ## 0.1.3 (2026-12-03)
 
 Everything in 0.1.2, which was tagged but never published because its release
