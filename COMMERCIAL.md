@@ -15,7 +15,7 @@ Commercial licences are coming soon. Pricing is expected to be around
 $8 per user per month for teams. Nothing is final yet: terms, pricing and
 seat counts may change before launch.
 
-To ask about a commercial licence, email jazzlabs@clym.ca.
+To ask about a commercial licence, email chaslabs@clym.ca.
 
 ## Earlier versions
 

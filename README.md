@@ -66,7 +66,7 @@ Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 Termlyx is free for personal and other noncommercial use under the
 [PolyForm Noncommercial License 1.0.0](LICENSE). Businesses and other
 commercial users need a commercial licence, coming soon: see
-[COMMERCIAL.md](COMMERCIAL.md) or email jazzlabs@clym.ca.
+[COMMERCIAL.md](COMMERCIAL.md) or email chaslabs@clym.ca.
 
 Termlyx 0.1.3 and earlier were released under Apache-2.0 and stay under it.
 Third-party code keeps its own licence; see [NOTICE](NOTICE).
