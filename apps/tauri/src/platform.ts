@@ -69,6 +69,12 @@ export const IS_IOS = PLATFORM === "ios";
 export const IS_ANDROID = PLATFORM === "android";
 /** A phone or tablet: touch first, no local shell. */
 export const IS_MOBILE = IS_IOS || IS_ANDROID;
+/**
+ * iOS background keep-alive (location updates). Off: App Store guideline 2.5.4 allows the location
+ * background mode only for location features, so store builds leave the driver out (the
+ * `ios-keepalive` cargo feature, off by default). Flip both together.
+ */
+export const IOS_KEEPALIVE = false;
 /** Signed self-update: releases carry updates for macOS and Windows only (not Linux, iOS or Android). */
 export const UPDATES_SUPPORTED = PLATFORM === "mac" || IS_WINDOWS;
 /** ⌘ shortcuts and labels on this platform. */

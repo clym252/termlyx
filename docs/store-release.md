@@ -65,6 +65,24 @@ rerun.
 The TestFlight build and a dev build from `scripts/ios.sh device-run` are the
 same app id: installing one replaces the other on the device; the vault stays.
 
+### App Review (public release)
+
+- **No background location.** Store builds leave out iOS keep-alive (the
+  `ios-keepalive` cargo feature is off, and `project.yml` / `Info.plist`
+  have no location keys): guideline 2.5.4 allows the location background
+  mode only for location features. iOS suspends sessions in the background
+  like other iOS SSH apps. To bring it back for a later update, turn on the
+  feature, restore `NSLocationWhenInUseUsageDescription` and
+  `UIBackgroundModes: [location]`, set `IOS_KEEPALIVE` in
+  `apps/tauri/src/platform.ts`, and expect to send App Review a video.
+- **Account deletion** (5.1.1(v)): Settings → Sync → Delete sync account.
+  Your sync server must run a release that has it.
+- **Privacy** (5.1.1(i)): the privacy policy URL in App Store Connect, and
+  Settings → About shows it in the app. App Privacy label: Data Not
+  Collected (iOS has no ML Kit), as long as you don't host sync for others.
+- **Review notes** (2.1): a demo SSH host (address, user, password) and,
+  for sync and deletion, your sync server's address and an invite code.
+
 ## Android: Play internal testing
 
 The Play Console developer account exists. Android work starts once iOS
@@ -99,24 +117,45 @@ reaches TestFlight.
    fix any errors it lists → **Save and publish**.
 5. Play asks for **App content** (left menu **Policy and programs → App
    content**) before or right after the first release. Expected for Termlyx:
-   - Privacy policy: a URL is needed (the app asks for camera). A short page
-     on your own site: no data collected; everything stays on device or on
-     your own sync server.
-   - App access: all functionality available without special access (or
-     note that a self-hosted server is optional).
+   - Privacy policy: `https://github.com/clym252/termlyx/blob/main/docs/privacy.md`
+     (live once `docs/privacy.md` is on `main`), or the same text on your own
+     site.
+   - App access: give the reviewer a demo SSH host (address, user,
+     password) and, to try sync and **Delete sync account**, your sync
+     server's address and an invite code.
    - Ads: no. Content rating: questionnaire, utility app. Target audience:
-     18+. Data safety: no data collected or shared.
+     18+.
+   - Account deletion: yes, in the app (Settings → Sync → Delete sync
+     account). Play also asks for a web link where people can ask for
+     deletion: the privacy policy's "Deleting your data" section and its
+     contact email.
+   - Data safety: **not** "no data collected". The QR scanner
+     (tauri-plugin-barcode-scanner, Google ML Kit) sends diagnostics to
+     Google, and Play counts SDK collection
+     ([ML Kit's disclosure](https://developers.google.com/ml-kit/android-data-disclosure)).
+     Answer: collects data, yes; encrypted in transit, yes; deletion
+     possible, yes. Data type **App info and performance → Diagnostics**:
+     collected, not shared, not ephemeral, **optional** (pasting the code
+     works instead of scanning), purposes App functionality and Analytics.
+     Not declared: SSH traffic (to servers the user picks), synced records
+     (end-to-end encrypted), username and device names (only on the user's
+     own server). If you ever host sync for others, those become collected
+     data.
    - Foreground service (`specialUse`, "Keep sessions alive"): describe it as
-     keeping user-started SSH sessions connected while the app is in the
-     background; a short screen recording may be asked for.
+     keeping SSH sessions and port forwards the user opened connected while
+     the app is in the background, only while one is open, with an ongoing
+     notification and a switch in Settings → Background. A short screen
+     recording may be asked for.
 6. Testers open the **Join on the web** link with their Google account,
    accept, then install from the Play Store link shown. On the tablet:
    **uninstall any non-Play build first** (dev build or a sideloaded release
    APK: different signature). That deletes its
    local vault: sync it or export first.
 
-A new personal Play account must run a closed test (12 testers, 14 days)
-before production; internal testing is not blocked by it.
+A personal Play account made after 13 November 2023 must run a closed test
+before production: at least 12 testers opted in for 14 days in a row
+([Play's requirement](https://support.google.com/googleplay/android-developer/answer/14151465)).
+Start it early; it is the longest wait. Internal testing is not blocked by it.
 
 ### Each release
 
