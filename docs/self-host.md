@@ -211,6 +211,12 @@ open **Settings → Sync → Connect to server** and use it like the setup code.
 Options: `--note "for Sam"` to remember who it is for, and `--expires 12h`
 (default `7d`; units `m`, `h`, `d`). Each code works once.
 
+To delete an account, its owner opens **Settings → Sync → Delete sync
+account** on any signed-in device (needs the master password; the vault on
+that device stays). As the admin, `termlyx-server users disable NAME` then
+`termlyx-server users delete NAME --yes` removes it from the server side.
+Servers older than this release don't have in-app deletion.
+
 ## 6. Update
 
 Run the same install command again (section 1). It downloads the newest

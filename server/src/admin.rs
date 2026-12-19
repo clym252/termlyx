@@ -225,27 +225,7 @@ pub async fn delete_user(cfg: &Config, username: &str, yes: bool) -> anyhow::Res
                  run `users delete {name} --yes` to delete it for good"
             );
         }
-        // Explicit deletes, children first: `records` and `vault_seq` have no
-        // foreign key, and the rest must not depend on `foreign_keys` being on.
-        for sql in [
-            "DELETE FROM access_tokens WHERE account_id = ?1",
-            "DELETE FROM refresh_tokens WHERE device_id IN \
-             (SELECT id FROM devices WHERE account_id = ?1)",
-            "DELETE FROM link_tokens WHERE account_id = ?1",
-            "DELETE FROM devices WHERE account_id = ?1",
-        ] {
-            sqlx::query(sql).bind(&id).execute(&mut *tx).await?;
-        }
-        for sql in [
-            "DELETE FROM records WHERE vault_id = ?",
-            "DELETE FROM vault_seq WHERE vault_id = ?",
-        ] {
-            sqlx::query(sql).bind(&vault_id).execute(&mut *tx).await?;
-        }
-        sqlx::query("DELETE FROM accounts WHERE id = ?")
-            .bind(&id)
-            .execute(&mut *tx)
-            .await?;
+        crate::account_delete::delete_account_rows(&mut tx, &id, &vault_id).await?;
         tx.commit().await?;
         Ok(format!("deleted {name}: {what}\n"))
     })

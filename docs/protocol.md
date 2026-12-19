@@ -392,6 +392,32 @@ accountRev}` describing the account **after** the call.
   `account::require_write_schema(conn, account_id, auth.schema)`, called again
   inside the write transaction.
 
+## Account deletion
+
+Added to protocol 1 without a version bump (additive). An older server has no
+such route and answers `404 not_found`; the client reports that as "update
+the server".
+
+| Endpoint | Auth | Body | Errors |
+|---|---|---|---|
+| `POST /v1/account/delete` | bearer | `AccountDeleteReq {authKey}` | `bad_request`, `unauthorized` (wrong `authKey`, or no session), `rate_limited` (account locked), `conflict` (the password changed meanwhile) |
+
+* **Proof.** A session token alone is not enough: `authKey` proves the master
+  password, checked like a sign-in (wrong keys count toward the lockout). The
+  client checks the password locally first and sends nothing when it is
+  wrong.
+* **Effect.** One write transaction removes the account's access and refresh
+  tokens, add-device links, devices, the vault's records and sequence, and the
+  account row; shared rows (invites, `meta`) stay. The same rows the admin's
+  `users delete` removes. The username can be registered again. `204` on
+  success.
+* **Not gated by schema.** Any client may delete its account: it writes
+  nothing a newer device could misread.
+* **Notification.** After the commit the server publishes `revoked` to every
+  connected device of the account; their sockets close at the next check.
+  The deleting client then turns sync off locally (`flows::turn_off`); every
+  local record stays.
+
 ## Records: changes and push
 
 `server/src/sync.rs`. Both endpoints need a device session (the recovery
@@ -474,6 +500,7 @@ methods `405` (rewritten to the standard error body).
 | `POST /v1/account/password` | bearer | `PasswordChangeReq` | `AccountResp` |
 | `PUT /v1/account/recovery` | bearer | `RecoveryUpdateReq` | `AccountResp` |
 | `POST /v1/account/recover` | recover | `RecoveryResetReq` | `AccountResp` |
+| `POST /v1/account/delete` | bearer | `AccountDeleteReq` | `204` |
 | `GET /v1/sync/changes?since=N&limit=500` | bearer | | `ChangesResp` |
 | `POST /v1/sync/push` | bearer | `PushReq` | `PushResp` |
 | `GET /v1/events` | bearer (subprotocol) | | WebSocket of `Event` |

@@ -1043,6 +1043,21 @@ impl AppState {
         Ok(())
     }
 
+    /// Deletes the sync account for good (every device, session and synced
+    /// record on the server), then turns sync off here. The master password
+    /// is checked locally before anything is sent (`wrongPassword`). An
+    /// older server without deletion: `updateServer`. Every local record
+    /// stays.
+    pub async fn sync_delete_account(&self, password: SecretString) -> Result<(), CmdError> {
+        let vault = self.shared_vault()?;
+        {
+            let slot = self.0.sync.running.read().await;
+            let r = slot.as_ref().ok_or_else(sync_off)?;
+            flows::delete_account(&vault, &r.handle, password).await?;
+        }
+        self.sync_turn_off().await
+    }
+
     /// An add-device code for another device.
     pub async fn sync_link_code(&self) -> Result<LinkCodeDto, CmdError> {
         self.sync_link_code_at(None).await
@@ -1331,6 +1346,14 @@ pub async fn sync_sign_in(
 #[tauri::command]
 pub async fn sync_turn_off(state: State<'_, AppState>) -> Result<(), CmdError> {
     state.sync_turn_off().await
+}
+
+#[tauri::command]
+pub async fn sync_delete_account(
+    state: State<'_, AppState>,
+    password: SecretString,
+) -> Result<(), CmdError> {
+    state.sync_delete_account(password).await
 }
 
 #[tauri::command]
