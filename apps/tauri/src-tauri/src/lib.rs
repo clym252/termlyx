@@ -195,6 +195,7 @@ macro_rules! handlers {
             sync_cmds::sync_pause,
             sync_cmds::sync_sign_in,
             sync_cmds::sync_turn_off,
+            sync_cmds::sync_delete_account,
             sync_cmds::sync_link_code,
             sync_cmds::sync_devices,
             sync_cmds::sync_rename_device,

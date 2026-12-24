@@ -22,6 +22,7 @@
 //! * [`testing`] (feature `test-util`): in-process servers for tests.
 
 pub mod account;
+pub mod account_delete;
 pub mod accounts;
 pub mod admin;
 pub mod auth;

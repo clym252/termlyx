@@ -774,6 +774,12 @@ export interface SyncApi {
    */
   signIn(password: string): Promise<void>;
   turnOff(): Promise<void>;
+  /**
+   * Deletes the sync account for good: every device, session and synced record on the server.
+   * Then sync is off here; this device's vault keeps every record. `wrongPassword` (nothing sent);
+   * `updateServer` when the server is too old to delete accounts.
+   */
+  deleteAccount(password: string): Promise<void>;
   /** With `address` (`host[:port]`) the code names that address instead of the one in use. Rejects `invalidAddress`. */
   linkCode(address?: string): Promise<LinkCode>;
   devices(): Promise<Device[]>;

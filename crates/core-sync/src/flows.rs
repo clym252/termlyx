@@ -16,9 +16,9 @@ use core_api::vault::{SharedVault, recovery_reset_for, validate_kdf};
 use core_crypto::{KdfParams, derive_master, parse_recovery_key, recovery_auth_key};
 use core_model::Id;
 use core_proto::{
-    AccountResp, CodeKind, CodeProof, CodeVerifyReq, DeviceInfo, ErrorCode, JoinCode, LoginReq,
-    PasswordChangeReq, PreloginReq, RecoverReq, RecoveryResetReq, RegisterReq, ShortCode,
-    TokenResp, client_proof, host_binding, parse_address, verify_server_proof,
+    AccountDeleteReq, AccountResp, CodeKind, CodeProof, CodeVerifyReq, DeviceInfo, ErrorCode,
+    JoinCode, LoginReq, PasswordChangeReq, PreloginReq, RecoverReq, RecoveryResetReq, RegisterReq,
+    ShortCode, TokenResp, client_proof, host_binding, parse_address, verify_server_proof,
 };
 use secrecy::{ExposeSecret, SecretString};
 
@@ -1002,6 +1002,24 @@ pub async fn refresh_account_then_retry(
         }
     }
     with_vault(vault, move |v| Ok(v.unlock(password)?)).await
+}
+
+/// Deletes the sync account for good. The master password is checked
+/// locally first (a wrong one sends nothing) and its AuthKey proves it to the
+/// server, which removes every device, session and synced record and tells
+/// the other devices they were revoked. The caller then turns sync off on
+/// this device ([`turn_off`]); the local vault keeps every record.
+pub async fn delete_account(
+    vault: &SharedVault,
+    handle: &SyncHandle,
+    password: SecretString,
+) -> Result<(), SyncError> {
+    let _held = handle.gate().lock().await;
+    let auth = with_vault(vault, move |v| Ok(v.auth_key(&password)?)).await?;
+    let req = AccountDeleteReq {
+        auth_key: auth.expose_secret().to_vec(),
+    };
+    handle.client().delete_account(&req).await
 }
 
 /// Turns sync off on this device: stops the engine, ends the session on

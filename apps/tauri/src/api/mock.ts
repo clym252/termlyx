@@ -296,6 +296,7 @@ export type SyncOp =
   | "now"
   | "signIn"
   | "turnOff"
+  | "deleteAccount"
   | "linkCode"
   | "devices"
   | "renameDevice"
@@ -1932,6 +1933,15 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
       },
       async turnOff() {
         failSync("turnOff");
+        syncAccount = null;
+        devices = [];
+        setSyncState({ state: "off" });
+      },
+      async deleteAccount(pw) {
+        failSync("deleteAccount");
+        requireSync();
+        if (serverAccount && serverAccount.password !== pw) throw apiError("wrongPassword", "wrong password");
+        serverAccount = null;
         syncAccount = null;
         devices = [];
         setSyncState({ state: "off" });

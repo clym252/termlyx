@@ -46,6 +46,7 @@
     "allow-sync-pause",
     "allow-sync-sign-in",
     "allow-sync-turn-off",
+    "allow-sync-delete-account",
     "allow-sync-link-code",
     "allow-sync-devices",
     "allow-sync-rename-device",

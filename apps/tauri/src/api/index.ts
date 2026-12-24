@@ -221,6 +221,7 @@ export function createTauriApi(mobile: boolean = IS_MOBILE): TetherApi {
       now: () => invoke("sync_now"),
       signIn: (password) => invoke("sync_sign_in", { password }),
       turnOff: () => invoke("sync_turn_off"),
+      deleteAccount: (password) => invoke("sync_delete_account", { password }),
       linkCode: (address) => invoke("sync_link_code", { address }),
       devices: () => invoke("sync_devices"),
       renameDevice: (id, name) => invoke("sync_rename_device", { id, name }),

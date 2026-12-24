@@ -89,6 +89,7 @@ fn routes() -> Router<AppState> {
     Router::new()
         .route("/v1/health", get(health))
         .merge(crate::account::routes())
+        .merge(crate::account_delete::routes())
         .merge(crate::accounts::routes())
         .merge(crate::auth::routes())
         .merge(crate::devices::routes())

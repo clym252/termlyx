@@ -340,6 +340,19 @@ pub struct RecoveryUpdateReq {
     pub secret_by_recovery: Vec<u8>,
 }
 
+/// `POST /v1/account/delete`: a signed-in device deletes the whole account
+/// for good (every device, session and synced record). The body proves the
+/// master password with the current `authKey`, checked like a sign-in (wrong
+/// keys count toward the lockout), so a stolen session token alone cannot
+/// delete an account. Added in protocol 1 without a version bump: an older
+/// server answers `404 not_found`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountDeleteReq {
+    #[serde(with = "b64")]
+    pub auth_key: Vec<u8>,
+}
+
 /// One sealed record as the server stores and relays it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -567,6 +580,14 @@ impl fmt::Debug for RecoveryUpdateReq {
             .field("auth_key", &Redacted)
             .field("recovery_auth_key", &Redacted)
             .field("secret_by_recovery", &Len(self.secret_by_recovery.len()))
+            .finish()
+    }
+}
+
+impl fmt::Debug for AccountDeleteReq {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AccountDeleteReq")
+            .field("auth_key", &Redacted)
             .finish()
     }
 }

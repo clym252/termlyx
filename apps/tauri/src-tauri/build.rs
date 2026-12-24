@@ -48,6 +48,7 @@ const COMMANDS: &[&str] = &[
     "sync_pause",
     "sync_sign_in",
     "sync_turn_off",
+    "sync_delete_account",
     "sync_link_code",
     "sync_devices",
     "sync_rename_device",

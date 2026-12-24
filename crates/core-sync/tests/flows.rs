@@ -533,6 +533,36 @@ async fn turn_off_keeps_local_records() {
     assert_eq!(a.hosts().len(), 2);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn delete_account_removes_it_everywhere_and_keeps_local_records() {
+    let srv = spawn_tls().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = local_device(dir.path(), "a");
+    a.with(|v| v.upsert(host("stays")).unwrap());
+    enable(&srv, &mut a).await;
+    let b = join(&srv, dir.path(), "b", &a).await;
+    let device = a.device_id();
+
+    // A wrong password sends nothing and changes nothing.
+    let err = flows::delete_account(&a.vault, a.handle(), pw("wrong"))
+        .await
+        .unwrap_err();
+    assert_eq!(err, SyncError::WrongPassword);
+    assert!(b.handle().client().devices().await.is_ok());
+
+    flows::delete_account(&a.vault, a.handle(), pw(PW))
+        .await
+        .unwrap();
+    flows::turn_off(&a.vault, a.handle.take(), a.tokens())
+        .await
+        .unwrap();
+    assert!(a.tokens.load(device).unwrap().is_none(), "token forgotten");
+    assert!(a.with(|v| SyncConfig::load(v).unwrap()).is_none());
+    assert_eq!(a.hosts()[0].label, "stays");
+    // The other device's session died with the account.
+    assert!(b.handle().client().devices().await.is_err());
+}
+
 /// A credential store that always fails (no keychain, e.g. Linux without a
 /// secret service).
 struct BrokenKeychain;
