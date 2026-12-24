@@ -110,6 +110,7 @@ export function SyncFlow({ context, onClose, onDone, onBusy }: SyncFlowProps) {
   const [backup, setBackup] = useState<string | null>(null);
   const [replaced, setReplaced] = useState(false);
   const [reconnected, setReconnected] = useState(false);
+  const [safety, setSafety] = useState<{ code: string; proven: boolean } | null>(null);
   // A short code was typed: its server address is asked for under it, and `enable` sends it along.
   const [docsCopied, setDocsCopied] = useState<"idle" | "copied" | "failed">("idle");
   const [askAddress, setAskAddress] = useState(false);
@@ -339,6 +340,7 @@ export function SyncFlow({ context, onClose, onDone, onBusy }: SyncFlowProps) {
       setBackup(result.backup);
       setReplaced(replace && result.backup !== null);
       setReconnected(result.reconnected);
+      setSafety(result.safetyCode ? { code: result.safetyCode, proven: result.keyProven } : null);
       setStep("done");
     } catch (e) {
       if (!replace && isApiError(e) && e.code === "vaultExists") {
@@ -734,6 +736,17 @@ export function SyncFlow({ context, onClose, onDone, onBusy }: SyncFlowProps) {
                 {replaced && backup && ` The previous vault was kept as ${backup}.`}
               </p>
               {context === "firstRun" && <p className="muted small">It is unlocked with your master password.</p>}
+              {safety && (
+                <p data-testid="safety-code">
+                  Safety code: <strong className="mono">{safety.code}</strong>
+                  <br />
+                  <span className="muted small">
+                    {safety.proven
+                      ? "Your other devices show the same code."
+                      : "Check that your other device shows this same code under Add device. If it does not, stop using this vault and tell whoever runs your server."}
+                  </span>
+                </p>
+              )}
             </>
           ) : (
             <p role="status" tabIndex={-1}>

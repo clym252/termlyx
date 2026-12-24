@@ -38,3 +38,8 @@ docs/spikes/
 # Local Claude Code settings and worktrees
 .claude/settings.local.json
 .claude/worktrees/
+
+# Graphify: the map and its report are committed, its cache is not
+graphify-out/*
+!graphify-out/graph.json
+!graphify-out/GRAPH_REPORT.md

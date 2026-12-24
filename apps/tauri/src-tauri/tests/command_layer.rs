@@ -761,6 +761,8 @@ fn output_samples() -> Vec<(&'static str, Value)> {
             to(&JoinOutcome {
                 backup: Some("/b".into()),
                 reconnected: false,
+                key_proven: true,
+                safety_code: Some("ABCD-EFGH-JKLM-NOPQ".into()),
             }),
         ),
         (
@@ -776,6 +778,7 @@ fn output_samples() -> Vec<(&'static str, Value)> {
                 code: "tether1-x".into(),
                 server: "https://sync.example".into(),
                 expires_at: 7,
+                safety_code: Some("ABCD-EFGH-JKLM-NOPQ".into()),
             }),
         ),
         (
@@ -3517,13 +3520,12 @@ async fn rejoining_the_same_vault_keeps_its_records() {
             .sync_join(relink(&link.code, &p.srv.url), USER.into(), master(), false)
             .await
             .unwrap();
-    assert_eq!(
-        out,
-        JoinOutcome {
-            backup: None,
-            reconnected: true
-        }
-    );
+    assert_eq!(out.backup, None);
+    assert!(out.reconnected);
+    // A new vault has the v2 wrap, so rejoining proves the key; both devices
+    // show the same safety code.
+    assert!(out.key_proven);
+    assert!(out.safety_code.is_some());
     settled(&p.b).await;
     until("B's edit on A", || async {
         p.a.state.list_entities("host").await.unwrap().len() == 2

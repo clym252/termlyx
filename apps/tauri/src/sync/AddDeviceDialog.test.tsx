@@ -17,7 +17,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function showModal() {
     this.setAttribute("open", "");
   };
-  backend.linkCode = async () => ({ code: CODE, server: "https://192.168.1.20:8443", expiresAt: Date.now() + 600_000 });
+  backend.linkCode = async () => ({ code: CODE, server: "https://192.168.1.20:8443", expiresAt: Date.now() + 600_000, safetyCode: null });
 });
 afterEach(() => cleanup());
 
@@ -38,7 +38,7 @@ describe("AddDeviceDialog QR code", () => {
     const { unmount } = render(<AddDeviceDialog onClose={() => {}} />);
     const first = (await screen.findByRole("img", { name: "QR code for this add-device code" })).innerHTML;
     unmount();
-    backend.linkCode = async () => ({ code: "tether1-link-another-one", server: "https://s:8443", expiresAt: Date.now() + 600_000 });
+    backend.linkCode = async () => ({ code: "tether1-link-another-one", server: "https://s:8443", expiresAt: Date.now() + 600_000, safetyCode: null });
     render(<AddDeviceDialog onClose={() => {}} />);
     const second = (await screen.findByRole("img", { name: "QR code for this add-device code" })).innerHTML;
     expect(second).not.toBe(first);
@@ -77,8 +77,8 @@ describe("AddDeviceDialog server address", () => {
     backend.linkCode = async (address) => {
       asked.push(address);
       return address
-        ? { code: "tether1-link-second", server: `https://${address}:8443`, expiresAt: Date.now() + 600_000 }
-        : { code: CODE, server: "https://192.168.1.20:8443", expiresAt: Date.now() + 600_000 };
+        ? { code: "tether1-link-second", server: `https://${address}:8443`, expiresAt: Date.now() + 600_000, safetyCode: null }
+        : { code: CODE, server: "https://192.168.1.20:8443", expiresAt: Date.now() + 600_000, safetyCode: null };
     };
     render(<AddDeviceDialog onClose={() => {}} />);
     await screen.findByText("https://192.168.1.20:8443");
@@ -115,5 +115,19 @@ describe("AddDeviceDialog server address", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("That server address isn't valid."));
     expect(screen.getByLabelText("Add-device code")).toHaveProperty("value", CODE);
+  });
+});
+
+describe("AddDeviceDialog safety code", () => {
+  it("shows the vault's safety code beside the code", async () => {
+    backend.linkCode = async () => ({
+      code: "tether1-link-safety",
+      server: "https://s:8443",
+      expiresAt: Date.now() + 600_000,
+      safetyCode: "ABCD-EFGH-JKLM-NOPQ",
+    });
+    render(<AddDeviceDialog onClose={() => {}} />);
+    expect(await screen.findByText("ABCD-EFGH-JKLM-NOPQ")).toBeTruthy();
+    expect(screen.getByText(/If the two do not match, remove the new device/)).toBeTruthy();
   });
 });

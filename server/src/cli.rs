@@ -174,6 +174,7 @@ fn encode_checked(cfg: &Config, kind: CodeKind, token: [u8; 32]) -> anyhow::Resu
         url: url.clone(),
         pin: code_pin(cfg)?,
         token,
+        vault_check: None,
     }
     .encode();
     JoinCode::parse(&code)

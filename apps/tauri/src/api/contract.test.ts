@@ -552,7 +552,7 @@ describe("sync, password change and conflicts (mock)", () => {
     expect((await apiError(second.sync.join(INVITE, "alice", "pw", false))).code).toBe("invalidCode");
     expect((await apiError(second.sync.join(code, "alice", "bad", false))).code).toBe("wrongPassword");
     expect((await apiError(second.sync.join(code, "bob", "pw", false))).code).toBe("wrongPassword");
-    expect(await second.sync.join(code, "alice", "pw", false)).toEqual({ backup: null, reconnected: false });
+    expect(await second.sync.join(code, "alice", "pw", false)).toMatchObject({ backup: null, reconnected: false, keyProven: true });
     expect((await second.vaultStatus()).state).toBe("unlocked");
     expect((await second.sync.status()).account?.username).toBe("alice");
 
@@ -588,7 +588,7 @@ describe("sync, password change and conflicts (mock)", () => {
     await api.vaultUnlock("pw");
     await api.sync.turnOff();
     await api.upsertEntity("host", { label: "while off", address: "h" });
-    expect(await api.sync.join("tether1-link-again", "alice", "pw", false)).toEqual({ backup: null, reconnected: true });
+    expect(await api.sync.join("tether1-link-again", "alice", "pw", false)).toMatchObject({ backup: null, reconnected: true, keyProven: true });
     expect((await api.listEntities("host")).map((h) => (h as { label: string }).label)).toEqual(["while off"]);
     expect((await api.sync.status()).account?.username).toBe("alice");
   });
