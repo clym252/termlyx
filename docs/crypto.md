@@ -524,3 +524,83 @@ here is password-derived.
   the sync server) still opens with the old password, and the VaultKey in it
   decrypts records written after the change too. If a password leaked,
   changing it does not protect copies an attacker may already hold.
+
+## Format v2: the vault key wrap and the safety code
+
+Format v2 is additive: every format v1 field stays as it is, and an app that
+only knows v1 ignores the new ones. It closes one gap in v1.
+
+**The gap.** `vault_key.sealed` is HPKE base mode to `account_public`, which
+the server holds. Base mode does not authenticate the sender, so whoever runs
+the server can seal a vault key of its own choosing. A new device that joins
+from server material opens whatever key it is given: records it then writes
+are sealed under a key the server knows. The master password does not prevent
+this, because the server never needs the password to seal. Existing devices
+never accept such a key (they keep their own), so the risk is only to a
+device joining or rejoining.
+
+**The wrap.** v2 adds the vault key wrapped under a key derived from the
+account secret, which only someone with the master password or the recovery
+key can unwrap and therefore only they can make:
+
+```
+WrapKey            = HKDF-SHA256(salt = none, ikm = account secret,
+                                 info = "tether/vault-wrap/v2", L = 32)
+vault_key.account  = envelope(WrapKey, aad = {id: "vault-key", vault_id,
+                              kind: "wrap", key_version}, plaintext = VaultKey)
+```
+
+73 bytes, the record envelope layout. When it is present, opening the vault
+requires it to open under the account secret **and** to hold the same key as
+`vault_key.sealed` (compared in constant time). A sealed key the server
+swapped in no longer opens the vault, on any device.
+
+* A vault created by a v2 app has the wrap from the start.
+* A v1 vault gets it on its next unlock (local record key `vault_key.account`),
+  and the sync client uploads it once (`PUT /v1/account/vault-wrap`, see
+  `protocol.md`). The server keeps the first one it is sent. A device whose
+  upload loses that race checks that the stored wrap opens to its own key.
+* A device that receives a wrap from the server (sign-in, joining, the account
+  step of a sync) checks it against its own key. A wrap that does not open,
+  or opens to another key, is refused and sync stops with an error: the key
+  that device holds is not the account's.
+
+**Downgrade.** The server can withhold the wrap and serve v1 material. Two
+things cover that:
+
+* **The add-device code check.** A device that shows an add-device code adds
+  a check of its vault key (a version 2 code, `protocol.md`):
+
+  ```
+  check = HKDF-SHA256(salt = none, ikm = VaultKey,
+                      info = "tether/vault-check/v2|" + vault_id, L = 16)
+  ```
+
+  The joining device refuses a key whose check differs. The check is one-way;
+  it reveals nothing usable about the key.
+* **The safety code.** Both screens show 80 bits of a one-way function of the
+  vault key as 16 base32 characters in four groups:
+
+  ```
+  code = BASE32(HKDF-SHA256(salt = none, ikm = VaultKey,
+                            info = "tether/safety-code/v2|" + vault_id, L = 10))
+  shown as ABCD-EFGH-JKLM-NOPQ
+  ```
+
+  80 bits, not a short number, so a server cannot search for a key of its own
+  whose code matches. A device that joined with neither the wrap nor a code
+  check is marked unconfirmed (local record key `vault_key.unconfirmed`): it
+  makes no wrap of its own and asks the person to compare the codes. It
+  becomes confirmed when the account's wrap arrives and opens to its key, or
+  when the person confirms the codes match.
+
+**Known answers** (`crates/core-crypto/tests/vectors.rs`), vault id
+`0198c0de-0000-7000-8000-000000000001`, VaultKey 32 bytes of `0x42`:
+
+```
+check = c89c6750e992cfef27870364c7e5627e
+code  = BTEG-HAUO-5F6N-UMDQ
+```
+
+**Still open.** v2 does not change what is said under "What a dishonest server
+can do": tombstones and record clocks are still outside the envelope.

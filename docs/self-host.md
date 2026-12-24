@@ -211,6 +211,12 @@ open **Settings → Sync → Connect to server** and use it like the setup code.
 Options: `--note "for Sam"` to remember who it is for, and `--expires 12h`
 (default `7d`; units `m`, `h`, `d`). Each code works once.
 
+To delete an account, its owner opens **Settings → Sync → Delete sync
+account** on any signed-in device (needs the master password; the vault on
+that device stays). As the admin, `termlyx-server users disable NAME` then
+`termlyx-server users delete NAME --yes` removes it from the server side.
+Servers older than this release don't have in-app deletion.
+
 ## 6. Update
 
 Run the same install command again (section 1). It downloads the newest
@@ -355,6 +361,14 @@ Let the proxy handle TLS and run the server without it:
 
 `TERMLYX_ALLOW_PLAIN` is needed because the server listens on a non-loopback
 address. Point the proxy at port 8443 of the container.
+
+Behind a proxy every request comes from the proxy's address, so the per-address
+limits on sign-in and code attempts would be shared by all your devices. Set
+`TERMLYX_TRUSTED_PROXIES` to the proxy's address as the server sees it (for
+example the Docker network gateway, `172.18.0.1`; a comma list for several) and
+have the proxy set `X-Forwarded-For`. The server then limits by the client the
+proxy names. Never list an address that clients can reach the server from
+directly: anyone connecting from it could claim any address.
 
 The proxy's certificate must be **publicly trusted** for the name in
 `TERMLYX_URL`: the app checks it against the public authorities it ships with

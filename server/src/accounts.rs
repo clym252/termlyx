@@ -160,6 +160,22 @@ pub fn validate_material(m: &AccountMaterial) -> ApiResult<()> {
             return Err(ApiError::bad_request(format!("{what} must be {len} bytes")));
         }
     }
+    if let Some(w) = &m.vault_key_by_account {
+        validate_vault_wrap(w)?;
+    }
+    Ok(())
+}
+
+/// Size of the format v2 vault key wrap (`docs/crypto.md`, "Format v2").
+pub(crate) const VAULT_WRAP_LEN: usize = 73;
+
+/// A format v2 vault key wrap must be exactly [`VAULT_WRAP_LEN`] bytes.
+pub(crate) fn validate_vault_wrap(w: &[u8]) -> ApiResult<()> {
+    if w.len() != VAULT_WRAP_LEN {
+        return Err(ApiError::bad_request(format!(
+            "vaultKeyByAccount must be {VAULT_WRAP_LEN} bytes"
+        )));
+    }
     Ok(())
 }
 
@@ -540,8 +556,9 @@ async fn register(
     let inserted = sqlx::query(
         "INSERT INTO accounts (id, username, verifier, verifier_salt, recovery_verifier, \
          recovery_verifier_salt, kdf_m_kib, kdf_t, kdf_p, kdf_salt, vault_id, key_version, \
-         account_public, secret_by_kek, secret_by_recovery, sealed_vault_key, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         account_public, secret_by_kek, secret_by_recovery, sealed_vault_key, \
+         vault_key_by_account, created_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&account_id)
     .bind(&username)
@@ -559,6 +576,7 @@ async fn register(
     .bind(&m.secret_by_kek)
     .bind(&m.secret_by_recovery)
     .bind(&m.sealed_vault_key)
+    .bind(&m.vault_key_by_account)
     .bind(now)
     .execute(&mut *tx)
     .await;
@@ -712,6 +730,7 @@ mod tests {
             secret_by_kek: vec![0; 73],
             secret_by_recovery: vec![0; 73],
             sealed_vault_key: vec![0; 81],
+            vault_key_by_account: None,
         };
         assert!(validate_material(&ok).is_ok());
         let mut m = ok.clone();

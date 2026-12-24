@@ -220,6 +220,7 @@ async fn create_link(State(st): State<AppState>, auth: AuthDevice) -> ApiResult<
             .unwrap_or_else(|| "https://localhost".into()), // the client rewrites it
         pin: st.code_pin,
         token,
+        vault_check: None,
     }
     .encode();
     tracing::info!(account = %auth.account_id, device = %auth.device_id, "add-device code created");

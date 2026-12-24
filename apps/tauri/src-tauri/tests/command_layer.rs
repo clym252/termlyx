@@ -761,6 +761,8 @@ fn output_samples() -> Vec<(&'static str, Value)> {
             to(&JoinOutcome {
                 backup: Some("/b".into()),
                 reconnected: false,
+                key_proven: true,
+                safety_code: Some("ABCD-EFGH-JKLM-NOPQ".into()),
             }),
         ),
         (
@@ -776,6 +778,7 @@ fn output_samples() -> Vec<(&'static str, Value)> {
                 code: "tether1-x".into(),
                 server: "https://sync.example".into(),
                 expires_at: 7,
+                safety_code: Some("ABCD-EFGH-JKLM-NOPQ".into()),
             }),
         ),
         (
@@ -2994,13 +2997,25 @@ async fn conflicts_list_masks_secrets() {
     assert_eq!(c.current.as_ref().unwrap()["label"], json!("ops-a"));
     assert_eq!(c.other.as_ref().unwrap()["label"], json!("ops-b"));
 
-    // Reveal is the one way a secret comes out, one field at a time, and
-    // only for secret fields.
-    let reveal = |side, field: &str| {
+    // Reveal is the one way a secret comes out, one field at a time, only
+    // for secret fields, and only after the master password.
+    let reveal_with = |side, field: &str, password: SecretString| {
         let state = p.b.state.clone();
         let (id, field) = (c.id, field.to_owned());
-        async move { state.conflicts_reveal(id, side, &field).await }
+        async move { state.conflicts_reveal(id, side, &field, password).await }
     };
+    let reveal = |side, field: &str| reveal_with(side, field, master());
+    assert_eq!(
+        reveal_with(
+            ConflictSideDto::Other,
+            "password",
+            secret(&fresh_password())
+        )
+        .await
+        .unwrap_err()
+        .code,
+        "wrongPassword"
+    );
     assert_eq!(
         reveal(ConflictSideDto::Other, "password")
             .await
@@ -3517,13 +3532,12 @@ async fn rejoining_the_same_vault_keeps_its_records() {
             .sync_join(relink(&link.code, &p.srv.url), USER.into(), master(), false)
             .await
             .unwrap();
-    assert_eq!(
-        out,
-        JoinOutcome {
-            backup: None,
-            reconnected: true
-        }
-    );
+    assert_eq!(out.backup, None);
+    assert!(out.reconnected);
+    // A new vault has the v2 wrap, so rejoining proves the key; both devices
+    // show the same safety code.
+    assert!(out.key_proven);
+    assert!(out.safety_code.is_some());
     settled(&p.b).await;
     until("B's edit on A", || async {
         p.a.state.list_entities("host").await.unwrap().len() == 2

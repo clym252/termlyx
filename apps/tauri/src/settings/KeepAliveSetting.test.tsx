@@ -16,6 +16,9 @@ vi.mock("../platform", async (importOriginal) => ({
   get IS_ANDROID() {
     return platform.android;
   },
+  get IS_IOS() {
+    return platform.mobile && !platform.android;
+  },
 }));
 
 import { applyKeepAlive, followKeepAlive, KeepAliveSetting } from "./KeepAliveSetting";
@@ -157,7 +160,7 @@ describe("followKeepAlive", () => {
 });
 
 describe("SettingsPage", () => {
-  it("offers keep-alive on iOS only", async () => {
+  it("is not offered on desktop, nor on iOS store builds (no location background mode)", async () => {
     await backend.mock.vaultCreate("correct horse battery");
     render(<SettingsPage />);
     await screen.findByRole("heading", { name: "Security" });
@@ -166,7 +169,8 @@ describe("SettingsPage", () => {
 
     platform.mobile = true;
     render(<SettingsPage />);
-    expect(await toggle()).toBeTruthy();
+    await screen.findByRole("heading", { name: "Security" });
+    expect(screen.queryByRole("checkbox", { name: LABEL })).toBeNull();
   });
 });
 

@@ -296,6 +296,7 @@ export type SyncOp =
   | "now"
   | "signIn"
   | "turnOff"
+  | "deleteAccount"
   | "linkCode"
   | "devices"
   | "renameDevice"
@@ -476,6 +477,12 @@ function hash(text: string): string {
     h = Math.imul(h, 0x01000193);
   }
   return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+/** A fake safety code (`ABCD-EFGH-JKLM-NOPQ` shape) that is the same for one vault. */
+function mockSafetyCode(vault: string): string {
+  const text = (hash(`a${vault}`) + hash(`b${vault}`)).toUpperCase();
+  return text.match(/.{4}/g)!.join("-");
 }
 
 function parentOf(path: string): string {
@@ -1901,7 +1908,7 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
         serverAccount ??= { username: username.trim(), password: pw, recoveryKey, vaultId: `vault-${newId()}` };
         vaultId = serverAccount.vaultId;
         startSync(info, username.trim());
-        return { backup, reconnected: same };
+        return { backup, reconnected: same, keyProven: true, safetyCode: mockSafetyCode(vaultId) };
       },
       async recover(code, username, key, newPassword) {
         failSync("recover");
@@ -1930,6 +1937,15 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
         devices = [];
         setSyncState({ state: "off" });
       },
+      async deleteAccount(pw) {
+        failSync("deleteAccount");
+        requireSync();
+        if (serverAccount && serverAccount.password !== pw) throw apiError("wrongPassword", "wrong password");
+        serverAccount = null;
+        syncAccount = null;
+        devices = [];
+        setSyncState({ state: "off" });
+      },
       async linkCode(address) {
         failSync("linkCode");
         requireSync();
@@ -1937,7 +1953,12 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
         linkCounter += 1;
         const code = `tether1-link-mock-${linkCounter}`;
         codeInfos.set(code, { kind: "link", server, fingerprint: MOCK_FINGERPRINT });
-        return { code, server, expiresAt: Date.now() + 10 * 60 * 1000 };
+        return {
+          code,
+          server,
+          expiresAt: Date.now() + 10 * 60 * 1000,
+          safetyCode: unlocked && vaultId ? mockSafetyCode(vaultId) : null,
+        };
       },
       async devices() {
         failSync("devices");
@@ -1979,8 +2000,9 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
         conflictRecords.delete(id);
         resolvedConflicts.push({ id, resolution: clone(resolution) });
       },
-      async reveal(id, side: ConflictSide, field) {
+      async reveal(id, side: ConflictSide, field, pw) {
         requireVault();
+        if (pw !== password) throw apiError("wrongPassword", "wrong password");
         const { view, raw } = conflictRecord(id);
         if (!(SECRET_FIELDS[view.kind] ?? []).includes(field)) throw apiError("invalid", "not a secret field");
         const record = raw[side];
