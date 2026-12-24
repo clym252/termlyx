@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api";
 import type { Conflict, ConflictSide } from "../api/types";
 import { describeError } from "../ui/errors";
+import { field } from "../vault/password";
 import { fieldRows, type Cell, type NameOf, type Row } from "./model";
 
 /** How long a revealed secret stays on screen. */
@@ -13,13 +14,16 @@ const SIDE_NAME: Record<ConflictSide, string> = { current: "current", other: "ot
 export const foundAt = (c: Conflict) => new Date(c.detectedAt * 1000).toLocaleString();
 
 /**
- * One secret of one version: "••••" and a Reveal button. The value is fetched
- * on click, lives only in this component's state, and is dropped again on
- * Hide, after `REVEAL_MS`, and when the component goes away (the conflict was
- * resolved, the page left, the vault locked). It is never logged.
+ * One secret of one version: "••••" and a Reveal button. Reveal asks for the
+ * master password first, like the key export; the password is read from the
+ * uncontrolled form at submit and never kept. The value lives only in this
+ * component's state, and is dropped again on Hide, after `REVEAL_MS`, and
+ * when the component goes away (the conflict was resolved, the page left,
+ * the vault locked). It is never logged.
  */
 function SecretValue({ conflict, side, row }: { conflict: Conflict; side: ConflictSide; row: Row }) {
   const [value, setValue] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -38,17 +42,31 @@ function SecretValue({ conflict, side, row }: { conflict: Conflict; side: Confli
     setValue(null);
   }
 
-  async function reveal() {
+  function cancel() {
+    setAsking(false);
+    setError(null);
+  }
+
+  async function reveal(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const password = field(new FormData(form), "password");
+    form.reset();
+    if (!password) {
+      setError("Enter your master password.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const secret = await api.conflicts.reveal(conflict.id, side, row.field);
+      const secret = await api.conflicts.reveal(conflict.id, side, row.field, password);
       if (!alive.current) return;
+      setAsking(false);
       setValue(secret);
       clearTimeout(timer.current);
       timer.current = setTimeout(hide, REVEAL_MS);
-    } catch (e) {
-      if (alive.current) setError(describeError(e));
+    } catch (err) {
+      if (alive.current) setError(describeError(err));
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -64,15 +82,29 @@ function SecretValue({ conflict, side, row }: { conflict: Conflict; side: Confli
       ) : (
         <code className="secret-value">{value}</code>
       )}
-      <button
-        type="button"
-        className="link"
-        aria-label={`${value === null ? "Reveal" : "Hide"} ${what}`}
-        disabled={busy}
-        onClick={() => (value === null ? void reveal() : hide())}
-      >
-        {value === null ? "Reveal" : "Hide"}
-      </button>
+      {asking ? (
+        <form className="form inline" aria-label={`Reveal ${what}`} onSubmit={(e) => void reveal(e)}>
+          <label>
+            <span>Master password</span>
+            <input name="password" type="password" autoComplete="current-password" autoFocus />
+          </label>
+          <button type="submit" disabled={busy}>
+            Show
+          </button>
+          <button type="button" className="link" onClick={cancel}>
+            Cancel
+          </button>
+        </form>
+      ) : (
+        <button
+          type="button"
+          className="link"
+          aria-label={`${value === null ? "Reveal" : "Hide"} ${what}`}
+          onClick={() => (value === null ? setAsking(true) : hide())}
+        >
+          {value === null ? "Reveal" : "Hide"}
+        </button>
+      )}
       {error && (
         <span role="alert" className="form-error small">
           {error}

@@ -46,9 +46,11 @@ async fn health(State(st): State<AppState>) -> Json<HealthResp> {
 /// [`routes`].
 pub fn router(state: AppState) -> Router {
     let limit = state.limits.max_body_bytes;
+    let proxies = crate::limits::TrustedProxies(state.cfg.trusted_proxies.clone().into());
     routes()
         .fallback(|| async { ApiError::of(ErrorCode::NotFound) })
         .layer(RequestBodyLimitLayer::new(limit))
+        .layer(axum::Extension(proxies))
         .layer(middleware::from_fn(normalize_errors))
         .layer(middleware::from_fn(protocol_version))
         .layer(

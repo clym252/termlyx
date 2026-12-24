@@ -132,12 +132,15 @@ fn unix_now() -> i64 {
 }
 
 impl Ctx<'_> {
-    /// Advances the local clock past `seen`.
+    /// Advances the local clock past `seen`, but never more than
+    /// [`core_model::MAX_LEAD_MS`] ahead of this device's clock: the
+    /// row's timestamp is not authenticated, and a clock pushed past what
+    /// the server accepts would make every later push fail.
     pub(super) fn observe(&self, seen: Hlc) {
         let last = self.keys.last_hlc.get();
         self.keys
             .last_hlc
-            .set(Hlc::observe_now(&last, &seen, self.keys.node));
+            .set(Hlc::observe_now(&last, &seen.capped_now(), self.keys.node));
     }
 
     /// Applies one remote row (see the module docs). Needs an open

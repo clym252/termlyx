@@ -739,6 +739,24 @@ impl VaultService {
         let (_, secret) = open_with_password(&acct, &password)?;
         let unlocked = open_account(&acct, &secret)
             .map_err(|_| VaultError::BadMaterial("keys do not match"))?;
+        // The sealed vault key is not authenticated by the account key (HPKE
+        // base mode): anyone who knows the account's public key, the server
+        // included, can seal a key of their own choosing to it. This device
+        // already holds the real vault key, so the server's must open to the
+        // same key; otherwise it would make everything written from now on
+        // readable by whoever sealed it.
+        let mine = open_account(&local, &secret)
+            .map_err(|_| VaultError::BadMaterial("keys do not match"))?;
+        let differs = mine
+            .vault_key
+            .expose_secret()
+            .iter()
+            .zip(unlocked.vault_key.expose_secret())
+            .fold(0u8, |d, (a, b)| d | (a ^ b));
+        if differs != 0 {
+            return Err(VaultError::BadMaterial("vault key differs"));
+        }
+        drop(mine);
         let proven = prove_joined_key(&acct, &unlocked, expected_check)?;
         // The password proved the server's password wrap, not its recovery
         // wrap: a differing one waits beside the local one.
