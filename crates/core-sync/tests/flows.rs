@@ -184,7 +184,9 @@ async fn join_with_link_code_downloads_vault_and_opens_with_password() {
     enable(&srv, &mut a).await;
 
     // A wrong password is "wrong password", not a server message.
-    let (_, _, expires) = flows::create_link_code(a.handle(), None).await.unwrap();
+    let (_, _, expires) = flows::create_link_code(&a.vault, a.handle(), None)
+        .await
+        .unwrap();
     assert!(expires > 0);
     let code = link_code(&srv, &a).await;
     let b0 = blank_device(dir.path(), "b0");
@@ -233,7 +235,9 @@ async fn join_rejects_invite_code() {
     // And the other way round: enabling needs an invite, not a link code.
     let mut a = local_device(dir.path(), "a");
     enable(&srv, &mut a).await;
-    let (link, _, _) = flows::create_link_code(a.handle(), None).await.unwrap();
+    let (link, _, _) = flows::create_link_code(&a.vault, a.handle(), None)
+        .await
+        .unwrap();
     let c = local_device(dir.path(), "c");
     let err = flows::enable_with_invite(
         &c.vault,
@@ -1077,7 +1081,9 @@ async fn link_code_carries_client_address() {
     let mut a = local_device(dir.path(), "a");
     enable(&srv, &mut a).await;
 
-    let (text, url, expires) = flows::create_link_code(a.handle(), None).await.unwrap();
+    let (text, url, expires) = flows::create_link_code(&a.vault, a.handle(), None)
+        .await
+        .unwrap();
     assert!(expires > 0);
     let code = parse_join_code(&text).unwrap();
     assert_eq!(code.kind, CodeKind::Link);
@@ -1087,7 +1093,7 @@ async fn link_code_carries_client_address() {
     );
     assert_eq!(code.pin, Some(srv.pin));
 
-    let (text, url, _) = flows::create_link_code(a.handle(), Some("10.0.0.9"))
+    let (text, url, _) = flows::create_link_code(&a.vault, a.handle(), Some("10.0.0.9"))
         .await
         .unwrap();
     let code = parse_join_code(&text).unwrap();
@@ -1139,6 +1145,7 @@ async fn join_refuses_a_weak_kdf_before_sending_an_auth_key() {
         url: fake.url.clone(),
         pin: Some(*pin.as_bytes()),
         token: [1; 32],
+        vault_check: None,
     };
     let err = flows::join_with_code(&b.vault, b.tokens(), &code, USER, pw(PW), false)
         .await

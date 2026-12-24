@@ -33,7 +33,7 @@ use core_proto::{
     HEADER_DEVICE, HEADER_DEVICE_SECRET, HEADER_PROTOCOL, HEADER_SCHEMA, KNOWN_SCHEMA, LinkResp,
     LoginReq, PROTOCOL_VERSION, PasswordChangeReq, PreloginReq, PreloginResp, PushReq, PushResp,
     RecoverReq, RecoveryResetReq, RecoveryUpdateReq, RefreshReq, RegisterReq, RenameDeviceReq,
-    TokenResp,
+    TokenResp, VaultWrapReq,
 };
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use reqwest::{Method, Url};
@@ -866,6 +866,18 @@ impl Client {
     pub async fn recovery_reset(&self, req: &RecoveryResetReq) -> Result<AccountResp, SyncError> {
         self.call_json(
             Call::new(Method::POST, "/v1/account/recover")
+                .bearer()
+                .json(req)?,
+        )
+        .await
+    }
+
+    /// `PUT /v1/account/vault-wrap` (format v2): adds the account's vault key
+    /// wrap once. [`ErrorCode::Conflict`] means another device added a
+    /// different one first; fetch the account and check it.
+    pub async fn put_vault_wrap(&self, req: &VaultWrapReq) -> Result<AccountResp, SyncError> {
+        self.call_json(
+            Call::new(Method::PUT, "/v1/account/vault-wrap")
                 .bearer()
                 .json(req)?,
         )

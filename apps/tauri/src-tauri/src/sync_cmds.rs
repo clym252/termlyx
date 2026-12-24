@@ -286,6 +286,13 @@ pub struct JoinOutcome {
     pub backup: Option<String>,
     /// This device's own vault was reconnected to sync: its records stayed.
     pub reconnected: bool,
+    /// Format v2: the vault key was proven (the account's v2 wrap, or the
+    /// add-device code's check). When false, the person compares
+    /// `safety_code` with another device.
+    pub key_proven: bool,
+    /// The vault's safety code, to compare with another device. A one-way
+    /// fingerprint of the vault key, not a secret.
+    pub safety_code: Option<String>,
 }
 
 /// Result of `sync_recover`: the account has a new password, nothing was
@@ -306,6 +313,9 @@ pub struct LinkCodeDto {
     /// The server address the code carries (what the new device connects to).
     pub server: String,
     pub expires_at: i64,
+    /// This vault's safety code, shown beside the code for the new device to
+    /// compare. A one-way fingerprint of the vault key, not a secret.
+    pub safety_code: Option<String>,
 }
 
 impl std::fmt::Debug for LinkCodeDto {
@@ -314,6 +324,7 @@ impl std::fmt::Debug for LinkCodeDto {
             .field("code", &"[REDACTED]")
             .field("server", &self.server)
             .field("expires_at", &self.expires_at)
+            .field("safety_code", &self.safety_code)
             .finish()
     }
 }
@@ -936,6 +947,8 @@ impl AppState {
         Ok(JoinOutcome {
             backup: joined.backup.map(|p| p.display().to_string()),
             reconnected: joined.reconnected,
+            key_proven: joined.key_proven,
+            safety_code: flows::safety_code(&vault).await?,
         })
     }
 
@@ -1055,14 +1068,16 @@ impl AppState {
         address: Option<String>,
     ) -> Result<LinkCodeDto, CmdError> {
         let address = address.map(|a| parse_server_address(&a)).transpose()?;
+        let vault = self.shared_vault()?;
         let slot = self.0.sync.running.read().await;
         let r = slot.as_ref().ok_or_else(sync_off)?;
         let (code, server, expires_at) =
-            flows::create_link_code(&r.handle, address.as_deref()).await?;
+            flows::create_link_code(&vault, &r.handle, address.as_deref()).await?;
         Ok(LinkCodeDto {
             code,
             server,
             expires_at,
+            safety_code: flows::safety_code(&vault).await?,
         })
     }
 

@@ -5,6 +5,18 @@ while the version starts with 0.
 
 ## Unreleased
 
+Vault format v2. Update the sync server before the apps: the server needs
+migration 0006 and the new endpoint. Older apps keep working with it.
+
+- Vault: the vault key is now also wrapped under the account secret, so a
+  sync server can no longer hand a joining device a vault key of its own.
+  Existing vaults add this wrap on their next unlock and upload it once.
+- Add device: the code now carries a check of the vault key, and both
+  devices show a 16-character safety code to compare. Update the joining
+  device too: an older app does not read the new code.
+- Server: migration 0006 adds the stored wrap; `PUT /v1/account/vault-wrap`
+  takes it once from a signed-in device.
+
 Security fixes from a code review. Update the sync server too if it sits
 behind a reverse proxy (see `trusted_proxies` in `docs/self-host.md`).
 

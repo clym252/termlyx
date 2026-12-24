@@ -16,6 +16,7 @@ mod cascade;
 mod conflicts;
 mod crud;
 mod import;
+mod key_proof;
 mod keychain;
 mod merge;
 mod own_login;

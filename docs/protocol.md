@@ -474,6 +474,7 @@ methods `405` (rewritten to the standard error body).
 | `POST /v1/account/password` | bearer | `PasswordChangeReq` | `AccountResp` |
 | `PUT /v1/account/recovery` | bearer | `RecoveryUpdateReq` | `AccountResp` |
 | `POST /v1/account/recover` | recover | `RecoveryResetReq` | `AccountResp` |
+| `PUT /v1/account/vault-wrap` | bearer | `VaultWrapReq` | `AccountResp` (format v2) |
 | `GET /v1/sync/changes?since=N&limit=500` | bearer | | `ChangesResp` |
 | `POST /v1/sync/push` | bearer | `PushReq` | `PushResp` |
 | `GET /v1/events` | bearer (subprotocol) | | WebSocket of `Event` |
@@ -537,3 +538,53 @@ clients may differ as long as they obey the rules above.
   `update_client` is "update Tether", `clock_skew` says the device's clock is
   wrong, an unreachable server is "offline" and retried, a bad pin is
   "server certificate changed".
+
+## Format v2 additions
+
+Additive: a v1 client ignores the new field and never calls the new endpoint;
+a v1 server never sends the field and answers the endpoint `404 not_found`,
+which a v2 client treats as "keep going on v1". See `crypto.md`, "Format v2".
+
+**Account material.** `AccountMaterial` gains an optional
+`vaultKeyByAccount` (base64, 73 bytes): the vault key wrapped under the
+account secret. `POST /v1/register` accepts it; any other size is
+`400 bad_request`. `GET /v1/account` returns it once the account has one.
+
+**Adding the wrap.** `PUT /v1/account/vault-wrap`, bearer (a device session;
+the recovery token is `403 forbidden`), body `VaultWrapReq
+{vaultKeyByAccount}`:
+
+* the account has no wrap: it is stored, `200` with the `AccountResp`;
+* the same bytes are already stored: `200`, nothing changes;
+* different bytes are stored: `409 conflict`. The client fetches
+  `GET /v1/account` and checks that the stored wrap opens to its own key.
+
+It is set once and never replaced through this endpoint; it does not change
+`accountRev` and sends no event. The server cannot check a wrap (it has no
+key that opens it), only its size.
+
+**Server storage.** Migration `0006_vault_key_by_account.sql` adds the nullable
+`accounts.vault_key_by_account` column. A server restored from a backup made
+before the migration gets the column empty, and the first unlocked v2 device
+uploads the wrap again.
+
+**Add-device code, version 2.** A device that holds a proven vault key adds a
+16-byte vault key check after the URL and writes version byte 2:
+
+```
+[version = 2][kind][has_pin][pin?][token 32][url_len u16 LE][url][vault_check 16]
+```
+
+Version 1 stays exactly as above and is still written when the showing
+device is locked or its own key is unconfirmed. Parsers in this build accept
+versions 1 and 2; a version 2 code without its 16 bytes is truncated, and a
+version 1 code with 16 extra bytes still has trailing bytes. An app from
+before format v2 rejects a version 2 code as an unsupported version: update
+the joining device first. Fixture: `crates/core-proto/tests/golden/link_v2.txt`.
+
+**Client behaviour.** After every unlock the engine runs the account step:
+a wrap from the server is checked against the local key (and kept when the
+device has none); otherwise the device uploads its own wrap once. Joining
+with a version 2 code refuses a vault key whose check differs. A join with
+neither the wrap nor a code check is reported as unproven, and the app shows
+the safety code for the person to compare with another device.

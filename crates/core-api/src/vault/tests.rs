@@ -2100,3 +2100,33 @@ fn verify_password_checks_without_changing_the_session() {
     ));
     assert!(!v.is_unlocked());
 }
+
+/// Format v2: a vault made before v2 (no `vault_key.account`) gets its wrap
+/// on the next unlock, and the wrap then guards every later unlock.
+#[test]
+fn a_v1_vault_gets_its_v2_wrap_on_unlock() {
+    let (_dir, _path, mut v, _) = created();
+    let check = v.vault_key_check().unwrap();
+    v.store
+        .account_delete(service::keys::VAULT_KEY_BY_ACCOUNT)
+        .unwrap();
+    v.lock();
+    assert_eq!(v.vault_key_wrap().unwrap(), None);
+    v.unlock(pw(PASSWORD)).unwrap();
+    let wrap = v.vault_key_wrap().unwrap().expect("wrap added on unlock");
+    assert_eq!(v.vault_key_check().unwrap(), check, "same key");
+    // A sealed key swapped in later no longer opens the vault.
+    let public = v.load_account().unwrap().public;
+    let forged =
+        core_crypto::seal_vault_key(&public, &[0x5a; 32], &v.vault_id().unwrap().to_string())
+            .unwrap();
+    v.store
+        .account_put(service::keys::SEALED_VAULT_KEY, &forged)
+        .unwrap();
+    v.lock();
+    assert!(matches!(
+        v.unlock(pw(PASSWORD)),
+        Err(VaultError::BadAccount(_))
+    ));
+    assert_eq!(v.vault_key_wrap().unwrap(), Some(wrap));
+}
