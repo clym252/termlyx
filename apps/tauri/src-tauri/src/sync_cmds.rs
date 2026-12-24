@@ -1486,6 +1486,7 @@ mod tests {
             code: "tether1-CODE".into(),
             server: "https://s".into(),
             expires_at: 1,
+            safety_code: None,
         };
         let failed = EnableFailure {
             code: "storage".into(),
