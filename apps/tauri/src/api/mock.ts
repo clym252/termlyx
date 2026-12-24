@@ -478,6 +478,12 @@ function hash(text: string): string {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 
+/** A fake safety code (`ABCD-EFGH-JKLM-NOPQ` shape) that is the same for one vault. */
+function mockSafetyCode(vault: string): string {
+  const text = (hash(`a${vault}`) + hash(`b${vault}`)).toUpperCase();
+  return text.match(/.{4}/g)!.join("-");
+}
+
 function parentOf(path: string): string {
   const trimmed = path.replace(/\/+$/, "");
   const i = trimmed.lastIndexOf("/");
@@ -1901,7 +1907,7 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
         serverAccount ??= { username: username.trim(), password: pw, recoveryKey, vaultId: `vault-${newId()}` };
         vaultId = serverAccount.vaultId;
         startSync(info, username.trim());
-        return { backup, reconnected: same };
+        return { backup, reconnected: same, keyProven: true, safetyCode: mockSafetyCode(vaultId) };
       },
       async recover(code, username, key, newPassword) {
         failSync("recover");
@@ -1937,7 +1943,12 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
         linkCounter += 1;
         const code = `tether1-link-mock-${linkCounter}`;
         codeInfos.set(code, { kind: "link", server, fingerprint: MOCK_FINGERPRINT });
-        return { code, server, expiresAt: Date.now() + 10 * 60 * 1000 };
+        return {
+          code,
+          server,
+          expiresAt: Date.now() + 10 * 60 * 1000,
+          safetyCode: unlocked && vaultId ? mockSafetyCode(vaultId) : null,
+        };
       },
       async devices() {
         failSync("devices");

@@ -171,6 +171,7 @@ impl TestServer {
             url: self.url.clone(),
             pin: (self.pin != [0; 32]).then_some(self.pin),
             token,
+            vault_check: None,
         }
         .encode()
     }

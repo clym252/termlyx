@@ -124,6 +124,10 @@ pub struct JoinResult {
     pub backup: Option<PathBuf>,
     /// This device's own vault was reconnected: its records were kept.
     pub reconnected: bool,
+    /// Format v2: the vault key was proven (the account's v2 wrap opened to
+    /// it, or it matched the add-device code's check). When `false` the app
+    /// shows the safety code for the person to compare with another device.
+    pub key_proven: bool,
 }
 
 /// Outcome of [`recover_on_new_device`].
@@ -520,6 +524,8 @@ pub struct PendingJoin {
     account: AccountResp,
     /// The code's link token, to recognize the same code again.
     token: [u8; 32],
+    /// The code's vault key check (format v2, version 2 codes).
+    vault_check: Option<[u8; 16]>,
 }
 
 impl std::fmt::Debug for PendingJoin {
@@ -593,6 +599,7 @@ pub async fn redeem_code(
         epoch: resp.epoch,
         account,
         token: code.token,
+        vault_check: code.vault_check,
     })
 }
 
@@ -630,6 +637,7 @@ pub async fn finish_join(
 ) -> Result<JoinResult, SyncError> {
     let (cfg, node, epoch) = (pending.cfg.clone(), pending.node, pending.epoch.clone());
     let account = pending.account.clone();
+    let check = pending.vault_check;
     let result = with_vault(vault, move |v| {
         let kind = match v.vault_id() {
             None => JoinKind::New,
@@ -640,20 +648,25 @@ pub async fn finish_join(
         let mut result = JoinResult {
             backup: None,
             reconnected: false,
+            key_proven: false,
         };
+        let check = check.as_ref();
         match kind {
             JoinKind::Reconnect => {
                 let kv = state::rejoin_state(&cfg, account.account_rev);
                 let kv: Vec<(&str, &[u8])> = kv.iter().map(|(k, v)| (*k, v.as_slice())).collect();
-                v.rejoin(&account.material, password, node, &kv)?;
+                v.rejoin(&account.material, password, node, &kv, check)?;
                 result.reconnected = true;
+                result.key_proven = !v.vault_key_unconfirmed()?;
                 return Ok(result);
             }
             JoinKind::Replace => {
-                result.backup = Some(v.replace_with_join(&account.material, password, node)?);
+                result.backup =
+                    Some(v.replace_with_join(&account.material, password, node, check)?);
             }
-            JoinKind::New => v.join(&account.material, password, node)?,
+            JoinKind::New => v.join(&account.material, password, node, check)?,
         }
+        result.key_proven = !v.vault_key_unconfirmed()?;
         v.sync_clear()?;
         cfg.save(v)?;
         state::init(v, &epoch, account.account_rev)?;
@@ -753,7 +766,13 @@ pub async fn sign_in_again(
 /// device's own server URL and pin (the server may only know a placeholder
 /// address), or with `address` (`host[:port]`) when other devices reach the
 /// server by another name.
+///
+/// Format v2: when `vault` is unlocked and its key is proven, the code also
+/// carries the vault key check (a version 2 code), so the joining device
+/// refuses a key the server swapped in. A locked or unconfirmed vault gives
+/// a version 1 code, which older apps also read.
 pub async fn create_link_code(
+    vault: &SharedVault,
     handle: &SyncHandle,
     address: Option<&str>,
 ) -> Result<(String, String, i64), SyncError> {
@@ -765,7 +784,27 @@ pub async fn create_link_code(
         None => client.base_url().to_owned(),
     };
     code.pin = client.pin().map(|p| *p.as_bytes());
+    code.vault_check = with_vault(vault, |v| {
+        if !v.is_unlocked() || v.vault_key_unconfirmed()? {
+            return Ok(None);
+        }
+        Ok(Some(v.vault_key_check()?))
+    })
+    .await?;
     Ok((code.encode(), code.url, link.expires_at))
+}
+
+/// The vault's safety code (format v2, `ABCD-EFGH-JKLM-NOPQ`) for the
+/// person to compare between two devices; `None` while locked. Derived one
+/// way from the vault key: it reveals nothing usable about the key.
+pub async fn safety_code(vault: &SharedVault) -> Result<Option<String>, SyncError> {
+    with_vault(vault, |v| {
+        if !v.is_unlocked() {
+            return Ok(None);
+        }
+        Ok(Some(v.safety_code()?))
+    })
+    .await
 }
 
 /// Changes the master password with sync on: the server takes the new KDF

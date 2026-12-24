@@ -220,6 +220,7 @@ async fn setup_code_dies_when_first_account_uses_other_invite() {
             url: "https://tether.example.com".into(),
             pin: None,
             token: code.token(),
+            vault_check: None,
         }
         .encode(),
         "bob",

@@ -109,7 +109,7 @@ async fn two_vaults_sync_through_real_server() {
     a.settle().await;
 
     // -- B: joins with an add-device code from A ----------------------------
-    let (code, _, expires) = flows::create_link_code(a.handle(), None)
+    let (code, _, expires) = flows::create_link_code(&a.vault, a.handle(), None)
         .await
         .expect("link code");
     assert!(expires > 0);

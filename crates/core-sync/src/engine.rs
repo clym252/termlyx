@@ -37,7 +37,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use core_api::vault::SharedVault;
 use core_model::{Hlc, Id, KIND_SET_VERSION};
-use core_proto::{ErrorCode, Event, PushItem, PushReq, PushResult, WireRow};
+use core_proto::{ErrorCode, Event, PushItem, PushReq, PushResult, VaultWrapReq, WireRow};
 use core_store::{InboundRow, RecordRow};
 use futures_util::StreamExt;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
@@ -432,6 +432,7 @@ impl Engine {
         let gate = self.gate.clone();
         let _held = gate.lock().await;
         let resp = self.client.account().await?;
+        let server_wrap = resp.material.vault_key_by_account.clone();
         let (was, now) = with_vault(&self.vault, move |v| {
             let was = v.is_unlocked();
             v.install_account_material(&resp.material, resp.account_rev)?;
@@ -441,8 +442,54 @@ impl Engine {
         if was && !now {
             let _ = self.notices.send(SyncNotice::PasswordChangedElsewhere);
         }
+        if now {
+            self.sync_vault_wrap(server_wrap).await?;
+        }
         self.step = Step::Pull;
         Ok(TickOutcome::Progress)
+    }
+
+    /// Format v2 upgrade, with the vault unlocked: a wrap on the server is
+    /// checked against this device's key (and kept if this device has
+    /// none); otherwise this device's own wrap is uploaded once. Another
+    /// device winning the upload race is fine when its wrap opens to the
+    /// same key. A wrap that opens to another key stops sync with an error:
+    /// this device's key is not the account's. A server without the v2
+    /// endpoint is left alone.
+    async fn sync_vault_wrap(&mut self, server_wrap: Option<Vec<u8>>) -> Result<(), SyncError> {
+        if let Some(wrap) = server_wrap {
+            return with_vault(&self.vault, move |v| Ok(v.adopt_vault_key_wrap(&wrap)?)).await;
+        }
+        let Some(mine) = with_vault(&self.vault, |v| Ok(v.vault_key_wrap()?)).await? else {
+            // Unconfirmed key: nothing to upload until the person confirms.
+            return Ok(());
+        };
+        let req = VaultWrapReq {
+            vault_key_by_account: mine,
+        };
+        match self.client.put_vault_wrap(&req).await {
+            Ok(_) => Ok(()),
+            Err(SyncError::Server {
+                code: ErrorCode::Conflict,
+                ..
+            }) => {
+                let current = self.client.account().await?;
+                match current.material.vault_key_by_account {
+                    Some(wrap) => {
+                        with_vault(&self.vault, move |v| Ok(v.adopt_vault_key_wrap(&wrap)?)).await
+                    }
+                    None => Ok(()),
+                }
+            }
+            Err(e @ (SyncError::Unreachable(_) | SyncError::Unauthorized | SyncError::Revoked)) => {
+                Err(e)
+            }
+            Err(e) => {
+                // An older server has no v2 endpoint: v1 keeps working.
+                tracing::info!(error = %e, "server did not take the vault key wrap");
+                Ok(())
+            }
+        }
     }
 
     /// Starts a full resync: revs forgotten (dirty flags kept), queue
@@ -1089,6 +1136,8 @@ fn handle_command(engine: &mut Engine, cmd: Command, local_due: &mut Option<Inst
         Command::Unlocked => {
             engine.keychain_locked = false;
             engine.want_sync = true;
+            // Format v2: check or upload the vault key wrap now it can open.
+            engine.want_account = true;
             engine.not_before = None;
         }
         Command::Foreground => engine.end_keychain_pause(),

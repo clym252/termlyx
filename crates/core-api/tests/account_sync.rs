@@ -290,7 +290,7 @@ fn rejoin_keeps_the_local_recovery_wrap_until_the_servers_opens() {
     let mut b = a.clone_for_device(&dir.path().join("b.db"), 2).unwrap();
     let mut m = a.account_material().unwrap();
     m.secret_by_recovery = vec![0x43; 73];
-    a.rejoin(&m, pw("old"), 1, &[]).unwrap();
+    a.rejoin(&m, pw("old"), 1, &[], None).unwrap();
     a.recovery_auth(&recovery).unwrap();
     assert_ne!(
         a.account_material().unwrap().secret_by_recovery,
@@ -299,7 +299,7 @@ fn rejoin_keeps_the_local_recovery_wrap_until_the_servers_opens() {
 
     // A key rotated elsewhere is adopted once it opens.
     let (rotated, _) = a.rotate_recovery_key().unwrap();
-    b.rejoin(&a.account_material().unwrap(), pw("old"), 2, &[])
+    b.rejoin(&a.account_material().unwrap(), pw("old"), 2, &[], None)
         .unwrap();
     b.recovery_auth(&rotated).unwrap();
     assert!(matches!(
@@ -351,17 +351,17 @@ fn join_creates_a_vault_from_material_and_checks_the_password() {
 
     let mut b = open(&dir, "b.db");
     assert!(matches!(
-        b.join(&m, pw("wrong"), 9),
+        b.join(&m, pw("wrong"), 9, None),
         Err(VaultError::WrongPassword)
     ));
     assert!(!b.is_initialized(), "a failed join writes nothing");
-    b.join(&m, pw("old"), 9).unwrap();
+    b.join(&m, pw("old"), 9, None).unwrap();
     assert!(b.is_unlocked());
     assert_eq!(b.vault_id(), a.vault_id());
     assert_eq!(b.node().unwrap(), 9);
     assert!(b.account_material().unwrap() == m);
     assert!(matches!(
-        b.join(&m, pw("old"), 9),
+        b.join(&m, pw("old"), 9, None),
         Err(VaultError::AlreadyInitialized)
     ));
     b.lock();
@@ -381,12 +381,12 @@ fn replace_with_join_keeps_the_old_file_as_a_backup() {
     other.sync_put("url", b"https://old").unwrap();
 
     assert!(matches!(
-        other.replace_with_join(&m, pw("wrong"), 3),
+        other.replace_with_join(&m, pw("wrong"), 3, None),
         Err(VaultError::WrongPassword)
     ));
     assert_eq!(other.list::<Host>().unwrap().len(), 1, "untouched");
 
-    let backup = other.replace_with_join(&m, pw("old"), 3).unwrap();
+    let backup = other.replace_with_join(&m, pw("old"), 3, None).unwrap();
     let name = backup.file_name().unwrap().to_str().unwrap().to_owned();
     assert!(name.starts_with("vault.db.before-join-20"), "{name}");
     assert_eq!(other.vault_id(), a.vault_id());
@@ -395,7 +395,7 @@ fn replace_with_join_keeps_the_old_file_as_a_backup() {
     assert_eq!(other.node().unwrap(), 3);
 
     // A second replace the same day gets its own file.
-    let again = other.replace_with_join(&m, pw("old"), 3).unwrap();
+    let again = other.replace_with_join(&m, pw("old"), 3, None).unwrap();
     assert_ne!(again, backup);
 
     let mut old =
@@ -650,11 +650,11 @@ fn rejoin_keeps_records_and_installs_the_servers_material() {
     other.create(pw("old")).unwrap();
     let foreign = other.account_material().unwrap();
     assert!(matches!(
-        a.rejoin(&foreign, pw("old"), 4, &[]),
+        a.rejoin(&foreign, pw("old"), 4, &[], None),
         Err(VaultError::BadMaterial(_))
     ));
     assert!(matches!(
-        a.rejoin(&changed.material, pw("old"), 4, &[]),
+        a.rejoin(&changed.material, pw("old"), 4, &[], None),
         Err(VaultError::WrongPassword)
     ));
     assert_eq!(
@@ -662,8 +662,14 @@ fn rejoin_keeps_records_and_installs_the_servers_material() {
         Some(&b"https://old"[..])
     );
 
-    a.rejoin(&changed.material, pw("new"), 4, &[("url", b"https://new")])
-        .unwrap();
+    a.rejoin(
+        &changed.material,
+        pw("new"),
+        4,
+        &[("url", b"https://new")],
+        None,
+    )
+    .unwrap();
     assert!(a.is_unlocked());
     assert_eq!(a.node().unwrap(), 4);
     assert_eq!(a.list::<Host>().unwrap(), vec![kept]);
@@ -677,4 +683,154 @@ fn rejoin_keeps_records_and_installs_the_servers_material() {
         Err(VaultError::WrongPassword)
     ));
     a.unlock(pw("new")).unwrap();
+}
+
+// ---- Format v2: the vault key wrap under the account secret ----
+
+/// `m` with the sealed vault key replaced by a seal of another key: what a
+/// server that knows only the account public key can make.
+fn forge_sealed_key(m: &core_proto::AccountMaterial) -> core_proto::AccountMaterial {
+    let mut forged = m.clone();
+    let public: [u8; 32] = m.account_public.as_slice().try_into().unwrap();
+    forged.sealed_vault_key =
+        core_crypto::seal_vault_key(&public, &[0x5a; 32], &m.vault_id).unwrap();
+    forged
+}
+
+#[test]
+fn a_new_vault_has_the_v2_wrap_and_shares_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, _) = created(&dir);
+    let m = a.account_material().unwrap();
+    let wrap = m.vault_key_by_account.clone().expect("v2 wrap");
+    assert_eq!(wrap.len(), 73);
+    assert_eq!(a.vault_key_wrap().unwrap(), Some(wrap));
+    assert!(!a.vault_key_unconfirmed().unwrap());
+    let code = a.safety_code().unwrap();
+    assert_eq!(code.len(), 19);
+}
+
+#[test]
+fn join_refuses_a_sealed_key_the_v2_wrap_does_not_vouch_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, _) = created(&dir);
+    let forged = forge_sealed_key(&a.account_material().unwrap());
+    let mut b = open(&dir, "b.db");
+    assert!(matches!(
+        b.join(&forged, pw("old"), 9, None),
+        Err(VaultError::BadMaterial(_))
+    ));
+    assert!(!b.is_initialized(), "a refused join writes nothing");
+    // A forged wrap (another key, sealed under the wrong secret) fails too.
+    let mut wrong_wrap = a.account_material().unwrap();
+    wrong_wrap.vault_key_by_account = Some(core_crypto::wrap_vault_key(
+        &[0x11; 32],
+        &[0x5a; 32],
+        &wrong_wrap.vault_id,
+        1,
+    ));
+    assert!(matches!(
+        b.join(&wrong_wrap, pw("old"), 9, None),
+        Err(VaultError::BadMaterial(_))
+    ));
+}
+
+#[test]
+fn a_stripped_wrap_is_caught_by_the_codes_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, _) = created(&dir);
+    let check = a.vault_key_check().unwrap();
+    // The server drops the wrap and swaps the sealed key (a downgrade).
+    let mut stripped = forge_sealed_key(&a.account_material().unwrap());
+    stripped.vault_key_by_account = None;
+    let mut b = open(&dir, "b.db");
+    assert!(matches!(
+        b.join(&stripped, pw("old"), 9, Some(&check)),
+        Err(VaultError::BadMaterial(_))
+    ));
+    assert!(!b.is_initialized());
+    // The honest material without its wrap passes the same check, is
+    // proven, and gets its own v2 wrap at once.
+    let mut v1 = a.account_material().unwrap();
+    v1.vault_key_by_account = None;
+    b.join(&v1, pw("old"), 9, Some(&check)).unwrap();
+    assert!(!b.vault_key_unconfirmed().unwrap());
+    assert!(b.vault_key_wrap().unwrap().is_some());
+    assert_eq!(b.safety_code().unwrap(), a.safety_code().unwrap());
+}
+
+#[test]
+fn an_unproven_join_waits_for_the_accounts_wrap() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, _) = created(&dir);
+    let mut v1 = a.account_material().unwrap();
+    v1.vault_key_by_account = None;
+    let mut b = open(&dir, "b.db");
+    b.join(&v1, pw("old"), 9, None).unwrap();
+    // No proof: marked unconfirmed, and no wrap of its own after unlock.
+    assert!(b.vault_key_unconfirmed().unwrap());
+    b.lock();
+    b.unlock(pw("old")).unwrap();
+    assert_eq!(b.vault_key_wrap().unwrap(), None);
+    // A wrap for another key is refused and changes nothing.
+    let other = core_crypto::wrap_vault_key(&[0x11; 32], &[0x5a; 32], &v1.vault_id, 1);
+    assert!(matches!(
+        b.adopt_vault_key_wrap(&other),
+        Err(VaultError::BadMaterial(_))
+    ));
+    assert!(b.vault_key_unconfirmed().unwrap());
+    // The account's wrap (from the device that made the vault) proves it.
+    let wrap = a.vault_key_wrap().unwrap().unwrap();
+    b.adopt_vault_key_wrap(&wrap).unwrap();
+    assert!(!b.vault_key_unconfirmed().unwrap());
+    assert_eq!(b.vault_key_wrap().unwrap(), Some(wrap));
+}
+
+#[test]
+fn confirming_the_safety_code_makes_the_wrap() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, _) = created(&dir);
+    let mut v1 = a.account_material().unwrap();
+    v1.vault_key_by_account = None;
+    let mut b = open(&dir, "b.db");
+    b.join(&v1, pw("old"), 9, None).unwrap();
+    assert_eq!(b.safety_code().unwrap(), a.safety_code().unwrap());
+    b.confirm_vault_key().unwrap();
+    assert!(!b.vault_key_unconfirmed().unwrap());
+    assert!(b.vault_key_wrap().unwrap().is_some());
+    b.lock();
+    assert!(matches!(b.confirm_vault_key(), Err(VaultError::Locked)));
+    assert!(matches!(b.safety_code(), Err(VaultError::Locked)));
+    b.unlock(pw("old")).unwrap();
+}
+
+#[test]
+fn rejoin_keeps_the_local_wrap_and_refuses_a_swapped_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut a, _) = created(&dir);
+    let mut stripped = forge_sealed_key(&a.account_material().unwrap());
+    stripped.vault_key_by_account = None;
+    assert!(matches!(
+        a.rejoin(&stripped, pw("old"), 4, &[], None),
+        Err(VaultError::BadMaterial(_))
+    ));
+    // Honest material without the wrap: the local wrap stays.
+    let local = a.vault_key_wrap().unwrap();
+    let mut v1 = a.account_material().unwrap();
+    v1.vault_key_by_account = None;
+    a.rejoin(&v1, pw("old"), 4, &[], None).unwrap();
+    assert_eq!(a.vault_key_wrap().unwrap(), local);
+}
+
+#[test]
+fn a_wrap_of_the_wrong_size_is_bad_material() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, _) = created(&dir);
+    let mut m = a.account_material().unwrap();
+    m.vault_key_by_account = Some(vec![0; 72]);
+    let mut b = open(&dir, "b.db");
+    assert!(matches!(
+        b.join(&m, pw("old"), 9, None),
+        Err(VaultError::BadMaterial("vault key wrap"))
+    ));
 }
