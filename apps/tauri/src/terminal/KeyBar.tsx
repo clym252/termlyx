@@ -106,7 +106,11 @@ export function KeyBar({ onSend, onSnippets, onHideKeyboard, appCursor, mods, on
     // Keeps the focus (and the software keyboard) on the terminal.
     e.preventDefault();
     if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // No active pointer with that id (jsdom, or a pointer already gone): repeat still stops on pointerup.
+    }
     // Pressed look at once: iOS shows :active late, or never, once touchstart is cancelled.
     e.currentTarget.setAttribute("data-down", "");
     press(key);
