@@ -280,8 +280,10 @@ pub fn run() {
             let prompts = Arc::new(prompt_cmds::prompt_bridge(events.clone()));
             let state = AppState::new(vault, prompts, events, Arc::new(RusshTransport));
             app.manage(state.clone());
-            // Background keep-alive's location manager (made here, on the main thread).
-            #[cfg(target_os = "ios")]
+            // Background keep-alive's location manager (made here, on the main
+            // thread). Only with `ios-keepalive`; without it iOS has no driver
+            // and keep-alive stays off (App Store guideline 2.5.4).
+            #[cfg(all(target_os = "ios", feature = "ios-keepalive"))]
             ios::keepalive::install(state.keepalive());
             // Android: the same slot, driven by a foreground service.
             #[cfg(target_os = "android")]

@@ -22,8 +22,10 @@
 //! after coming back to the front, [`claim_hardware_keys`] makes it one, so
 //! ⌘T, ⌘K and the rest work without tapping the screen first.
 //!
-//! [`keepalive`]: background keep-alive's location updates.
+//! `keepalive`: background keep-alive's location updates (only with the
+//! `ios-keepalive` feature; store builds leave it out).
 
+#[cfg(feature = "ios-keepalive")]
 pub mod keepalive;
 
 use std::ffi::c_char;

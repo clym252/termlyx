@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { api } from "../api";
-import { APP_NAME } from "../app/brand";
+import { APP_NAME, PRIVACY_POLICY_URL, SUPPORT_EMAIL } from "../app/brand";
+import { copyText } from "../ui/clipboard";
 import { checkForUpdates, updateNow, useUpdateState, type UpdateStatus } from "../app/UpdateNotice";
 import { Dialog } from "../ui/Dialog";
 import { getAutoCheck, setAutoCheck } from "./updatePref";
@@ -70,7 +71,35 @@ function UpdateControls() {
   );
 }
 
-/** Settings → About: the app version, updates (desktop) and the third-party license notices. */
+/** A link the app can't open itself (no browser opener): shown, with a Copy button. */
+function CopyLine({ label, value }: { label: string; value: string }) {
+  const [state, setState] = useState<"copied" | "failed" | null>(null);
+  return (
+    <div className="field">
+      <span className="muted small">{label}</span>
+      <div className="row">
+        <code className="mono">{value}</code>
+        <button
+          type="button"
+          aria-label={`Copy ${label.toLowerCase()}`}
+          onClick={() => void copyText(value).then((ok) => setState(ok ? "copied" : "failed"))}
+        >
+          {state === "copied" ? "Copied" : "Copy"}
+        </button>
+      </div>
+      {state === "failed" && (
+        <p role="alert" className="form-error">
+          Couldn't copy. Select the text instead.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Settings → About: the app version, updates (desktop), the privacy policy and support contact
+ * (App Store guideline 5.1.1(i) asks for an in-app privacy link) and the third-party license notices.
+ */
 export function AboutSettings() {
   const [version, setVersion] = useState<string | null>(null);
   const [showLicenses, setShowLicenses] = useState(false);
@@ -91,6 +120,8 @@ export function AboutSettings() {
           <p>{version === null ? APP_NAME : `${APP_NAME} ${version}`}</p>
         </div>
         {api.updates.supported && <UpdateControls />}
+        <CopyLine label="Privacy policy" value={PRIVACY_POLICY_URL} />
+        <CopyLine label="Support" value={SUPPORT_EMAIL} />
         <div className="field">
           <div className="row">
             <button type="button" onClick={() => setShowLicenses(true)}>
