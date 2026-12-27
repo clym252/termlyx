@@ -126,7 +126,7 @@ winget install --id Rustlang.Rustup -e              # then: rustup default stabl
 winget install --id OpenJS.NodeJS.LTS -e            # Node 24 (includes corepack)
 winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 corepack enable
-corepack install -g pnpm@12.4.1                     # matches packageManager in apps/tauri/package.json
+corepack install -g pnpm@12.30.1                    # matches packageManager in apps/tauri/package.json
 ```
 
 WebView2 ships with Windows 11. Clone the repo once from a bundle (there is no
