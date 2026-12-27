@@ -509,7 +509,7 @@ impl AppState {
 
     /// The verifier for SSH host keys: the vault's known hosts, asking the
     /// user through the prompt bridge.
-    pub(crate) fn host_key_verifier(&self) -> Result<Arc<dyn HostKeyVerifier>, CmdError> {
+    fn host_key_verifier(&self) -> Result<Arc<dyn HostKeyVerifier>, CmdError> {
         Ok(Arc::new(VaultHostKeyVerifier::new(
             self.shared_vault()?,
             self.0.prompts.clone(),

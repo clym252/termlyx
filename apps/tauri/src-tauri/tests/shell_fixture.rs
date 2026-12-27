@@ -1286,7 +1286,8 @@ async fn install_key_adds_it_once_and_it_signs_in() {
     if !fixture_enabled() {
         return;
     }
-    let h = harness(true, || PromptResponse::Accept { save: true });
+    // "Accept once": the sign-in check must not ask about the same key again.
+    let h = harness(true, || PromptResponse::Accept { save: false });
     let state = &h.state;
     let login = |username: &str| serde_json::json!({"label": "fixture", "username": username, "password": "tether-test"});
     let identity = state
@@ -1313,6 +1314,7 @@ async fn install_key_adds_it_once_and_it_signs_in() {
     let first = state.key_install(key.id, target.clone()).await.unwrap();
     assert_eq!(first.outcome, KeyInstallOutcome::Added);
     assert_eq!(first.sign_in, KeySignIn::Accepted);
+    assert_eq!(h.prompts.lock().unwrap().len(), 1);
     let again = state.key_install(key.id, target).await.unwrap();
     assert_eq!(again.outcome, KeyInstallOutcome::Present);
     assert_eq!(again.sign_in, KeySignIn::Accepted);

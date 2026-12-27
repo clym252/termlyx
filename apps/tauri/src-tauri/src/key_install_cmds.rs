@@ -10,8 +10,8 @@ use core_api::vault::VaultService;
 use core_model::{Host, Id, Identity, SshKey};
 use core_ssh::keys::{self, KeyError};
 use core_ssh::{
-    AuthMethod, INSTALL_KEY_MAX_BYTES, InstallKeyReply, NoProgress, NoPrompter, SshError,
-    install_key_command, parse_install_key_reply,
+    AuthMethod, HostKeyInfo, INSTALL_KEY_MAX_BYTES, InstallKeyReply, NoProgress, NoPrompter,
+    SameHostKey, SshError, install_key_command, parse_install_key_reply,
 };
 use secrecy::ExposeSecret;
 use serde::{Deserialize, Serialize};
@@ -149,6 +149,7 @@ impl AppState {
                 "This host is still connected with an older address or login. Close its terminals, files and forwards, then try again.",
             ))
         };
+        let host_key = conn.host_key().cloned();
         drop(conn);
         self.release_if_idle(host_id).await;
 
@@ -162,15 +163,21 @@ impl AppState {
         } else {
             KeyInstallOutcome::Added
         };
-        let sign_in = self.try_key(&target, key).await;
+        let sign_in = self.try_key(&target, key, host_key).await;
         tracing::info!(host = %host_id, ?outcome, ?sign_in, "public key installed");
         Ok(KeyInstalledDto { outcome, sign_in })
     }
 
     /// Signs in to `target` with `key` alone, on a connection of its own,
-    /// asking the user nothing. The key is installed by now, so a failure
+    /// asking the user nothing: `host_key` is the one accepted for the
+    /// install, and no other will do. The key is installed by now, so a failure
     /// here is news about the server's settings and not an error.
-    async fn try_key(&self, target: &KeyInstallTargetDto, key: SshKey) -> KeySignIn {
+    async fn try_key(
+        &self,
+        target: &KeyInstallTargetDto,
+        key: SshKey,
+        host_key: Option<HostKeyInfo>,
+    ) -> KeySignIn {
         let locked = key.passphrase.is_none()
             && matches!(
                 keys::import(key.private_openssh.expose_secret(), None),
@@ -179,10 +186,9 @@ impl AppState {
         if locked {
             return KeySignIn::Untested;
         }
-        let (Ok(mut params), Ok(verifier)) = (
-            self.connect_params(target.host_id, 80, 24).await,
-            self.host_key_verifier(),
-        ) else {
+        let (Ok(mut params), Some(host_key)) =
+            (self.connect_params(target.host_id, 80, 24).await, host_key)
+        else {
             return KeySignIn::Untested;
         };
         // Still the confirmed account, whatever sync did meanwhile.
@@ -196,7 +202,11 @@ impl AppState {
         match self
             .0
             .transport
-            .connect(&params, verifier, Arc::new(NoPrompter))
+            .connect(
+                &params,
+                Arc::new(SameHostKey(host_key)),
+                Arc::new(NoPrompter),
+            )
             .await
         {
             Ok(_) => KeySignIn::Accepted,

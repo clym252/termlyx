@@ -29,7 +29,7 @@ pub use forward::{
     Forward, ForwardError, ForwardSpec, LOCAL_CONNECT_TIMEOUT, MAX_CONNECTIONS, PORT_RELEASE_WAIT,
     SOCKS_HANDSHAKE_TIMEOUT,
 };
-pub use hostkey::{HostKeyDecision, HostKeyInfo, HostKeyVerifier};
+pub use hostkey::{HostKeyDecision, HostKeyInfo, HostKeyVerifier, SameHostKey};
 pub use known_hosts_file::{HASHED_PORT, KnownHostEntry, host_matches, parse_known_hosts};
 pub use progress::{ConnectProgress, ConnectStep, NoProgress};
 pub use prompter::{AuthPrompter, NoPrompter};
