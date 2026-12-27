@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, SanType};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::{WebPkiSupportedAlgorithms, ring as ring_provider};
+use rustls::crypto::{CryptoProvider, WebPkiSupportedAlgorithms, ring as ring_provider};
 use rustls::pki_types::{ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, ServerConfig, SignatureScheme};
 use rustls_pki_types::pem::PemObject;
@@ -94,7 +94,7 @@ impl TlsMaterial {
     /// A rustls server configuration (ring provider, TLS 1.2 and 1.3,
     /// HTTP/1.1 only).
     pub fn server_config(&self) -> Result<Arc<ServerConfig>, TlsError> {
-        let provider = Arc::new(ring_provider::default_provider());
+        let provider = Arc::new(crypto_provider());
         let mut cfg = ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|e| TlsError::Invalid(e.to_string()))?
@@ -104,6 +104,15 @@ impl TlsMaterial {
         cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
         Ok(Arc::new(cfg))
     }
+}
+
+/// The server's TLS crypto provider: ring (see `server/Cargo.toml`).
+///
+/// rustls deprecated it in 0.23.48 for having no post-quantum key exchange.
+/// It still works as before; aws-lc-rs would add a C build to the server image.
+#[allow(deprecated)]
+fn crypto_provider() -> CryptoProvider {
+    ring_provider::default_provider()
 }
 
 /// The SHA-256 of a DER certificate's SubjectPublicKeyInfo, `None` if it does
@@ -136,7 +145,7 @@ pub fn local_pin(cfg: &Config) -> Result<Option<[u8; 32]>, TlsError> {
 /// A rustls client configuration that accepts exactly the certificate whose
 /// SubjectPublicKeyInfo hashes to `pin` (any name, any validity). No WebPKI.
 pub fn pinned_client_config(pin: [u8; 32]) -> Arc<ClientConfig> {
-    let provider = Arc::new(ring_provider::default_provider());
+    let provider = Arc::new(crypto_provider());
     let verifier = PinVerifier {
         pin,
         algs: provider.signature_verification_algorithms,
