@@ -48,10 +48,10 @@ subtle = "2"
 sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio", "migrate", "macros"] }
 thiserror = { workspace = true }
 tokio = { workspace = true }
-toml = "0.9"
+toml = "1.1"
 uuid = { workspace = true }
 x509-parser = { version = "0.18", default-features = false }
-tower-http = { version = "0.6", features = ["trace", "limit"] }
+tower-http = { version = "0.7", features = ["trace", "limit"] }
 time = "0.3"
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
