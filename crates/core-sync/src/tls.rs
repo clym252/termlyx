@@ -440,8 +440,10 @@ mod tests {
     }
 
     /// A self-signed certificate for `name` and its key.
+    /// P-256, as the server makes: named, because rcgen's default changed to
+    /// P-384 and the wrong-scheme test claims that scheme.
     fn self_signed(name: &str) -> (CertificateDer<'static>, KeyPair) {
-        let key = KeyPair::generate().unwrap();
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let cert = CertificateParams::new(vec![name.to_owned()])
             .unwrap()
             .self_signed(&key)
