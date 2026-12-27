@@ -64,3 +64,13 @@ scripts/scan-personal.sh               # personal-string scan (maintainers; need
 - `vendor/russh` patched russh
 - `docs/` protocol.md (sync v1) · crypto.md (frozen format v1) · self-host.md
   · install guides · dev-signing.md · ios-dev.md · store-release.md
+
+## Graphify map
+
+`graphify-out/` holds a map of this code: what each file defines, what calls what, and how the docs link to it. Use it to find your way before searching file by file. Where the map and the code differ, the code is right.
+
+- Overview: the top of `graphify-out/GRAPH_REPORT.md` (summary, hubs, most connected names, the commit it was built from).
+- Lookups with Graphify installed: `graphify def NAME`, `graphify callers NAME`, `graphify outline FILE`, `graphify query "a question"`.
+- Without Graphify: `jq -r --arg n "NAME" '.nodes[] | select(.label | startswith($n)) | "\(.source_file) \(.source_location) \(.label)"' graphify-out/graph.json`
+- Refresh: `graphify update .` on `dev`, not on a feature branch (`graph.json` is rewritten whole, so two branches would conflict). It reads code and doc headings on this computer; nothing is sent out.
+- Built with `graphifyy[sql]==0.9.130` from PyPI (two y's). Keep the version pinned; check a new release before moving to it.

@@ -1,7 +1,14 @@
-Termlyx, Copyright 2026 Termlyx contributors. Licensed under Apache-2.0.
+Termlyx, Copyright 2026 clym252 and the Termlyx contributors.
+Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
+Commercial use needs a separate commercial licence (see COMMERCIAL.md).
+
+Required Notice: Copyright 2026 clym252 and the Termlyx contributors (https://github.com/clym252/termlyx)
+
+Termlyx 0.1.3 and earlier were released under Apache-2.0. Those released
+versions stay under Apache-2.0; the change applies from the next release.
 
 This product includes a modified copy of russh (vendor/russh), which is
-licensed under Apache-2.0 (see vendor/russh/LICENSE.txt). Our modifications
-(an opt-in per-channel window control patch) are described in
-vendor/russh/TETHER-PATCH.md and kept as a diff in
+licensed under Apache-2.0 (see vendor/russh/LICENSE.txt), not under the
+Termlyx licence. Our modifications (an opt-in per-channel window control
+patch) are described in vendor/russh/TETHER-PATCH.md and kept as a diff in
 vendor/russh/tether-window.patch.

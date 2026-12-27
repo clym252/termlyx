@@ -139,7 +139,7 @@ pub async fn enable(srv: &TestServer, dev: &mut Dev) {
 /// An add-device code from `from`. It carries the address and pin `from`
 /// uses (not the server's placeholder `https://localhost`).
 pub async fn link_code(srv: &TestServer, from: &Dev) -> JoinCode {
-    let (code, _, _) = flows::create_link_code(from.handle(), None)
+    let (code, _, _) = flows::create_link_code(&from.vault, from.handle(), None)
         .await
         .expect("link code");
     let code = parse_join_code(&code).unwrap();

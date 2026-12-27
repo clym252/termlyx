@@ -10,9 +10,23 @@ const ALGORITHMS: { value: KeyAlgo; label: string }[] = [
   { value: "ecdsaP256", label: "ECDSA P-256" },
   { value: "ecdsaP384", label: "ECDSA P-384" },
   { value: "ecdsaP521", label: "ECDSA P-521" },
-  { value: "rsa2048", label: "RSA 2048" },
+  { value: "rsa2048", label: "RSA 2048 (legacy)" },
   { value: "rsa4096", label: "RSA 4096" },
 ];
+
+/**
+ * Choices that still work but are best avoided for a new key. A warning
+ * only: some servers and hardware tokens still need these.
+ */
+const WARNINGS: Partial<Record<KeyAlgo, string>> = {
+  ecdsaP256:
+    "A December 2026 NSA advisory urges moving off P-256, and Chrome stops " +
+    "trusting P-256 certificate authorities on March 15, 2027. Pick Ed25519 or RSA 4096 for a new " +
+    "key unless a server needs P-256.",
+  rsa2048:
+    "RSA 2048 is weaker than the other choices and NIST plans to retire it after 2030. Pick Ed25519 " +
+    "or RSA 4096 unless an older server needs it.",
+};
 
 function isKeyAlgo(v: string): v is KeyAlgo {
   return ALGORITHMS.some((a) => a.value === v);
@@ -113,6 +127,11 @@ export function GenerateKeyDialog({ onClose, onGenerated }: GenerateKeyDialogPro
                 </option>
               ))}
             </select>
+            {WARNINGS[algo] && (
+              <p className="warning small" data-testid="algo-warning">
+                {WARNINGS[algo]}
+              </p>
+            )}
           </div>
           <label className="field">
             <span>Label</span>

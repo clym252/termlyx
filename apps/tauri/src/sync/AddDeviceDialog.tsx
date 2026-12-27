@@ -121,6 +121,15 @@ export function AddDeviceDialog({ onClose }: { onClose: () => void }) {
               On the new device choose Join a synced vault, then scan this QR code or paste the code. It works once;
               make another for the next device.
             </p>
+            {link.safetyCode && (
+              <p>
+                Safety code: <strong className="mono">{link.safetyCode}</strong>
+                <br />
+                <span className="muted small">
+                  The new device shows a safety code after it joins. If the two do not match, remove the new device.
+                </span>
+              </p>
+            )}
             <div className="row">
               <button type="button" onClick={() => void copyCode()}>
                 Copy code

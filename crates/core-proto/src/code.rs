@@ -1,6 +1,9 @@
 //! Join codes: the text a user pastes (or scans) to invite a new account or add
 //! a device. `tether1-` + lowercase unpadded RFC 4648 base32 of
-//! `[version=1][kind 0|1][has_pin 0|1][pin 32?][token 32][url_len u16 LE][url]`.
+//! `[version][kind 0|1][has_pin 0|1][pin 32?][token 32][url_len u16 LE][url]`,
+//! then, in version 2 only, `[vault_check 16]`. Version 1 is a code with no
+//! vault check; version 2 carries the vault key check (format v2, see
+//! `docs/crypto.md`) so the joining device can confirm the vault key.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
@@ -8,6 +11,10 @@ use data_encoding::{BASE32_NOPAD, HEXLOWER};
 
 const PREFIX: &str = "tether1-";
 const VERSION: u8 = 1;
+/// A code that carries a vault key check.
+const VERSION_WITH_CHECK: u8 = 2;
+/// Bytes of the vault key check carried by a version 2 code.
+pub const VAULT_CHECK_LEN: usize = 16;
 
 /// What a code redeems.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,16 +59,21 @@ pub struct JoinCode {
     pub pin: Option<[u8; 32]>,
     /// Single-use invite or link token.
     pub token: [u8; 32],
+    /// Vault key check (format v2) added by the device that showed an
+    /// add-device code. Encoded as a version 2 code; `None` encodes as
+    /// version 1, which older apps also read.
+    pub vault_check: Option<[u8; VAULT_CHECK_LEN]>,
 }
 
 impl std::fmt::Debug for JoinCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "JoinCode({:?}, {}, pin: {})",
+            "JoinCode({:?}, {}, pin: {}, vault check: {})",
             self.kind,
             self.url,
-            self.pin.is_some()
+            self.pin.is_some(),
+            self.vault_check.is_some()
         )
     }
 }
@@ -74,8 +86,12 @@ impl JoinCode {
     /// If `url` is longer than 65535 bytes (the length field is a `u16`).
     pub fn encode(&self) -> String {
         let url_len = u16::try_from(self.url.len()).expect("join code url longer than 65535 bytes");
-        let mut b = Vec::with_capacity(3 + 32 + 32 + 2 + self.url.len());
-        b.push(VERSION);
+        let mut b = Vec::with_capacity(3 + 32 + 32 + 2 + self.url.len() + VAULT_CHECK_LEN);
+        b.push(if self.vault_check.is_some() {
+            VERSION_WITH_CHECK
+        } else {
+            VERSION
+        });
         b.push(match self.kind {
             CodeKind::Invite => 0,
             CodeKind::Link => 1,
@@ -87,6 +103,9 @@ impl JoinCode {
         b.extend_from_slice(&self.token);
         b.extend_from_slice(&url_len.to_le_bytes());
         b.extend_from_slice(self.url.as_bytes());
+        if let Some(check) = &self.vault_check {
+            b.extend_from_slice(check);
+        }
         format!("{PREFIX}{}", BASE32_NOPAD.encode(&b).to_lowercase())
     }
 
@@ -104,7 +123,7 @@ impl JoinCode {
 
         let mut r = Reader(&bytes);
         let version = r.u8()?;
-        if version != VERSION {
+        if version != VERSION && version != VERSION_WITH_CHECK {
             return Err(CodeError::UnsupportedVersion(version));
         }
         let kind = match r.u8()? {
@@ -120,6 +139,11 @@ impl JoinCode {
         let token = r.array()?;
         let url_len = u16::from_le_bytes(r.array()?) as usize;
         let url = std::str::from_utf8(r.take(url_len)?).map_err(|_| CodeError::BadUrl)?;
+        let vault_check = if version == VERSION_WITH_CHECK {
+            Some(r.array()?)
+        } else {
+            None
+        };
         if !r.0.is_empty() {
             return Err(CodeError::TrailingBytes);
         }
@@ -129,7 +153,16 @@ impl JoinCode {
             url: url.to_owned(),
             pin,
             token,
+            vault_check,
         })
+    }
+
+    /// This code with a vault key check added, for a device that already
+    /// holds the vault key to show to the joining device.
+    #[must_use]
+    pub fn with_vault_check(mut self, check: [u8; VAULT_CHECK_LEN]) -> JoinCode {
+        self.vault_check = Some(check);
+        self
     }
 }
 
@@ -223,6 +256,7 @@ mod tests {
             url: "https://sync.example.com".into(),
             pin,
             token: [0x22; 32],
+            vault_check: None,
         }
     }
 
@@ -280,10 +314,10 @@ mod tests {
 
     #[test]
     fn join_code_rejects_bad_version() {
-        let text = raw(&payload(2, 0, Some(1), "https://a.example"));
+        let text = raw(&payload(3, 0, Some(1), "https://a.example"));
         assert_eq!(
             JoinCode::parse(&text),
-            Err(CodeError::UnsupportedVersion(2))
+            Err(CodeError::UnsupportedVersion(3))
         );
         // And a version this build does know still parses.
         assert!(JoinCode::parse(&raw(&payload(1, 0, Some(1), "https://a.example"))).is_ok());
@@ -380,6 +414,51 @@ mod tests {
         assert_eq!(
             JoinCode::parse(&raw(&payload(1, 0, None, "https://"))),
             Err(CodeError::BadUrl)
+        );
+    }
+
+    #[test]
+    fn version_2_carries_the_vault_check() {
+        let code = sample(CodeKind::Link, Some([0x33; 32])).with_vault_check([0x44; 16]);
+        let text = code.encode();
+        assert_eq!(JoinCode::parse(&text).unwrap(), code);
+        let bytes = data_encoding::BASE32_NOPAD
+            .decode(text["tether1-".len()..].to_uppercase().as_bytes())
+            .unwrap();
+        assert_eq!(bytes[0], 2);
+        assert_eq!(&bytes[bytes.len() - 16..], &[0x44; 16]);
+        // Without a check the code stays version 1, byte for byte the same.
+        let plain = sample(CodeKind::Link, Some([0x33; 32]));
+        let plain_bytes = data_encoding::BASE32_NOPAD
+            .decode(plain.encode()["tether1-".len()..].to_uppercase().as_bytes())
+            .unwrap();
+        assert_eq!(plain_bytes[0], 1);
+        // A version 2 code missing its check, or with extra bytes, is refused.
+        let mut short = payload(2, 1, None, "https://a.example");
+        short.extend([0x44; 15]);
+        assert_eq!(JoinCode::parse(&raw(&short)), Err(CodeError::Truncated));
+        let mut long = payload(2, 1, None, "https://a.example");
+        long.extend([0x44; 17]);
+        assert_eq!(JoinCode::parse(&raw(&long)), Err(CodeError::TrailingBytes));
+        // A version 1 code with 16 extra bytes is still refused, not read as v2.
+        let mut v1_extra = payload(1, 1, None, "https://a.example");
+        v1_extra.extend([0x44; 16]);
+        assert_eq!(
+            JoinCode::parse(&raw(&v1_extra)),
+            Err(CodeError::TrailingBytes)
+        );
+    }
+
+    #[test]
+    fn join_code_v2_golden() {
+        let link = JoinCode::parse(include_str!("../tests/golden/link_v2.txt")).unwrap();
+        assert_eq!(
+            link,
+            sample(CodeKind::Link, None).with_vault_check([0x44; 16])
+        );
+        assert_eq!(
+            link.encode(),
+            include_str!("../tests/golden/link_v2.txt").trim()
         );
     }
 

@@ -27,8 +27,8 @@
   },
   "bundle": {
     "active": true,
-    "license": "Apache-2.0",
-    "copyright": "Copyright 2026 Termlyx contributors",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "copyright": "Copyright 2026 clym252 and the Termlyx contributors",
     "publisher": "Termlyx contributors",
     "targets": ["app", "dmg", "nsis", "deb", "rpm", "appimage"],
     "icon": [

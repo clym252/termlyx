@@ -29,11 +29,11 @@ use std::time::{Duration, Instant};
 
 use core_model::Id;
 use core_proto::{
-    AccountResp, ChangesResp, CodeVerifyReq, CodeVerifyResp, DeviceView, ErrorBody, ErrorCode,
-    HEADER_DEVICE, HEADER_DEVICE_SECRET, HEADER_PROTOCOL, HEADER_SCHEMA, KNOWN_SCHEMA, LinkResp,
-    LoginReq, PROTOCOL_VERSION, PasswordChangeReq, PreloginReq, PreloginResp, PushReq, PushResp,
-    RecoverReq, RecoveryResetReq, RecoveryUpdateReq, RefreshReq, RegisterReq, RenameDeviceReq,
-    TokenResp,
+    AccountDeleteReq, AccountResp, ChangesResp, CodeVerifyReq, CodeVerifyResp, DeviceView,
+    ErrorBody, ErrorCode, HEADER_DEVICE, HEADER_DEVICE_SECRET, HEADER_PROTOCOL, HEADER_SCHEMA,
+    KNOWN_SCHEMA, LinkResp, LoginReq, PROTOCOL_VERSION, PasswordChangeReq, PreloginReq,
+    PreloginResp, PushReq, PushResp, RecoverReq, RecoveryResetReq, RecoveryUpdateReq, RefreshReq,
+    RegisterReq, RenameDeviceReq, TokenResp, VaultWrapReq,
 };
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use reqwest::{Method, Url};
@@ -861,11 +861,43 @@ impl Client {
         .await
     }
 
+    /// `POST /v1/account/delete`: delete the account for good (every device,
+    /// session and synced record). An older server without the route answers
+    /// `404`, reported as [`SyncError::UpdateServer`].
+    pub async fn delete_account(&self, req: &AccountDeleteReq) -> Result<(), SyncError> {
+        match self
+            .call_empty(
+                Call::new(Method::POST, "/v1/account/delete")
+                    .bearer()
+                    .json(req)?,
+            )
+            .await
+        {
+            Err(SyncError::Server {
+                code: ErrorCode::NotFound,
+                ..
+            }) => Err(SyncError::UpdateServer),
+            other => other,
+        }
+    }
+
     /// `POST /v1/account/recover`: reset the password with the recovery key
     /// (needs the limited token from [`Client::recover_login`]).
     pub async fn recovery_reset(&self, req: &RecoveryResetReq) -> Result<AccountResp, SyncError> {
         self.call_json(
             Call::new(Method::POST, "/v1/account/recover")
+                .bearer()
+                .json(req)?,
+        )
+        .await
+    }
+
+    /// `PUT /v1/account/vault-wrap` (format v2): adds the account's vault key
+    /// wrap once. [`ErrorCode::Conflict`] means another device added a
+    /// different one first; fetch the account and check it.
+    pub async fn put_vault_wrap(&self, req: &VaultWrapReq) -> Result<AccountResp, SyncError> {
+        self.call_json(
+            Call::new(Method::PUT, "/v1/account/vault-wrap")
                 .bearer()
                 .json(req)?,
         )

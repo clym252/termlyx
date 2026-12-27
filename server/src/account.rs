@@ -13,11 +13,13 @@ use axum::extract::State;
 use axum::routing::{get, post, put};
 use core_proto::{
     AccountMaterial, AccountResp, ErrorCode, Event, KdfWire, PasswordChangeReq, RecoveryResetReq,
-    RecoveryUpdateReq,
+    RecoveryUpdateReq, VaultWrapReq,
 };
 use sqlx::SqliteConnection;
 
-use crate::accounts::{fixed, new_verifier, validate_kdf, validate_wrapped_secret};
+use crate::accounts::{
+    fixed, new_verifier, validate_kdf, validate_vault_wrap, validate_wrapped_secret,
+};
 use crate::auth::{self, AnyAuth, AuthDevice, RecoveryAuth, Secret};
 use crate::db;
 use crate::error::{ApiError, ApiResult};
@@ -72,6 +74,7 @@ async fn load(conn: &mut SqliteConnection, account_id: &str) -> ApiResult<Accoun
         Vec<u8>,
         Vec<u8>,
         Vec<u8>,
+        Option<Vec<u8>>,
         i64,
     );
     let (
@@ -85,10 +88,11 @@ async fn load(conn: &mut SqliteConnection, account_id: &str) -> ApiResult<Accoun
         secret_by_kek,
         secret_by_recovery,
         sealed_vault_key,
+        vault_key_by_account,
         account_rev,
     ): Row = sqlx::query_as(
         "SELECT vault_id, key_version, kdf_m_kib, kdf_t, kdf_p, kdf_salt, account_public, \
-         secret_by_kek, secret_by_recovery, sealed_vault_key, account_rev \
+         secret_by_kek, secret_by_recovery, sealed_vault_key, vault_key_by_account, account_rev \
          FROM accounts WHERE id = ?",
     )
     .bind(account_id)
@@ -109,6 +113,7 @@ async fn load(conn: &mut SqliteConnection, account_id: &str) -> ApiResult<Accoun
             secret_by_kek,
             secret_by_recovery,
             sealed_vault_key,
+            vault_key_by_account,
         },
         account_rev,
     })
@@ -328,6 +333,40 @@ async fn update_recovery(
     Ok(Json(resp))
 }
 
+/// `PUT /v1/account/vault-wrap`: a signed-in device adds the format v2 vault
+/// key wrap to a v1 account. Set once: the same bytes again is a no-op, other
+/// bytes once one is stored are `409 conflict` (the device then fetches the
+/// stored wrap and checks it opens to its own key). The server cannot check
+/// the wrap; only the account secret opens it. `account_rev` is not bumped:
+/// nothing another device holds changes.
+async fn set_vault_wrap(
+    State(st): State<AppState>,
+    auth: AuthDevice,
+    Json(req): Json<VaultWrapReq>,
+) -> ApiResult<Json<AccountResp>> {
+    validate_vault_wrap(&req.vault_key_by_account)?;
+    let mut tx = db::begin_write(&st.db).await?;
+    require_write_schema(&mut tx, &auth.account_id, auth.schema).await?;
+    sqlx::query(
+        "UPDATE accounts SET vault_key_by_account = ? \
+         WHERE id = ? AND vault_key_by_account IS NULL",
+    )
+    .bind(&req.vault_key_by_account)
+    .bind(&auth.account_id)
+    .execute(&mut *tx)
+    .await?;
+    let resp = load(&mut tx, &auth.account_id).await?;
+    if resp.material.vault_key_by_account.as_deref() != Some(req.vault_key_by_account.as_slice()) {
+        return Err(ApiError::new(
+            ErrorCode::Conflict,
+            "the account already has a vault key wrap; fetch it and check it",
+        ));
+    }
+    tx.commit().await?;
+    tracing::info!(account = %auth.account_id, device = %auth.device_id, "vault key wrap stored");
+    Ok(Json(resp))
+}
+
 /// Routes of this module.
 pub fn routes() -> axum::Router<AppState> {
     axum::Router::new()
@@ -335,4 +374,5 @@ pub fn routes() -> axum::Router<AppState> {
         .route("/v1/account/password", post(change_password))
         .route("/v1/account/recover", post(recover))
         .route("/v1/account/recovery", put(update_recovery))
+        .route("/v1/account/vault-wrap", put(set_vault_wrap))
 }

@@ -21,6 +21,12 @@ dev-connect = []
 # It drives a shell through the DEV connect form, hence `dev-connect`. Off by
 # default; never enabled for distributable builds.
 bench = ["dev-connect"]
+# iOS background keep-alive through location updates (src/ios/keepalive.rs).
+# Off by default and in store builds: App Store guideline 2.5.4 allows the
+# location background mode only for location features. Turning it on also
+# needs the location keys back in gen/apple/project.yml and Info.plist, and
+# IOS_KEEPALIVE in src/platform.ts.
+ios-keepalive = ["dep:objc2-core-location", "dep:objc2-foundation", "dep:dispatch2"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -73,11 +79,12 @@ ndk-context = "0.1"
 # Objective-C runtime, to remove WKWebView's keyboard accessory bar (src/ios.rs).
 # Already in the graph through Tauri/wry; same version.
 objc2 = "0.6"
-# Background keep-alive's location updates (src/ios/keepalive.rs). All
-# three are already in the graph through Tauri/wry; same versions.
-objc2-core-location = { version = "=0.3.2", default-features = false, features = ["std", "CLLocation", "CLLocationManager", "CLLocationManagerDelegate"] }
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSError", "NSObject"] }
-dispatch2 = { version = "=0.3.1", default-features = false, features = ["std"] }
+# Background keep-alive's location updates (src/ios/keepalive.rs), only with
+# the `ios-keepalive` feature. All three are already in the graph through
+# Tauri/wry; same versions.
+objc2-core-location = { version = "=0.3.2", default-features = false, features = ["std", "CLLocation", "CLLocationManager", "CLLocationManagerDelegate"], optional = true }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSError", "NSObject"], optional = true }
+dispatch2 = { version = "=0.3.1", default-features = false, features = ["std"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # GetLogicalDrives, for the SFTP local pane's drive list; MessageBoxW, for

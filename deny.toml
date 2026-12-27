@@ -19,6 +19,11 @@ allow = [
   "OFL-1.1",
   "CDLA-Permissive-2.0", # webpki-roots (Mozilla root certificate data)
 ]
+# Our own crates (publish = false) are not third-party: their licence
+# (PolyForm-Noncommercial-1.0.0, see LICENSE) is not on the allow list above,
+# which is for dependencies. Same as `private` in about.toml.
+[licenses.private]
+ignore = true
 
 [advisories]
 yanked = "deny"

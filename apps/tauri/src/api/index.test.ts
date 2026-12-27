@@ -134,7 +134,7 @@ describe("createTauriApi", () => {
     await api.sync.now();
     await api.sync.signIn("pw");
     await api.conflicts.resolve("x", { fields: ["label"] });
-    await api.conflicts.reveal("x", "other", "password");
+    await api.conflicts.reveal("x", "other", "password", "pw");
     await api.vault.changePassword("old", "new");
     expect(invokeMock.mock.calls).toEqual([
       ["sync_enable", { code: "c", username: "alice", password: "pw", recovery: { new: true } }],
@@ -152,7 +152,7 @@ describe("createTauriApi", () => {
       ["sync_now"],
       ["sync_sign_in", { password: "pw" }],
       ["conflicts_resolve", { id: "x", resolution: { fields: ["label"] } }],
-      ["conflicts_reveal", { id: "x", side: "other", field: "password" }],
+      ["conflicts_reveal", { id: "x", side: "other", field: "password", password: "pw" }],
       ["vault_change_password", { old: "old", new: "new" }],
     ]);
   });

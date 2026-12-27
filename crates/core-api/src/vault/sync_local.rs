@@ -323,6 +323,10 @@ impl VaultService {
                     .ok_or(VaultError::NotInitialized)?;
                 store.account_put(k, &v)?;
             }
+            // Format v2: the account's vault key wrap travels with the rest.
+            if let Some(w) = self.store.account_get(keys::VAULT_KEY_BY_ACCOUNT)? {
+                store.account_put(keys::VAULT_KEY_BY_ACCOUNT, &w)?;
+            }
             store.account_put(keys::HLC_NODE, &node.to_le_bytes())?;
             Ok(())
         })?;

@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { api } from "../api";
 import { AddDeviceDialog } from "../sync/AddDeviceDialog";
+import { DeleteAccountDialog } from "../sync/DeleteAccountDialog";
 import { DevicesList } from "../sync/DevicesList";
 import { EnableSyncDialog } from "../sync/EnableSyncDialog";
 import { SignInDialog } from "../sync/SignInDialog";
@@ -14,14 +15,15 @@ import { APP_NAME } from "../app/brand";
  * Settings → Sync. Off: "Connect to server". On: the server, the account, the
  * status with the reason when something is wrong, "Sync now", "Add device",
  * the devices list, and "Turn off sync on this device" (keeps the local
- * vault, forgets the sign-in). "Sign in again" appears when the session is
+ * vault, forgets the sign-in), and "Delete sync account" (deletes the account
+ * on the server, keeps the local vault). "Sign in again" appears when the session is
  * gone and sync waits for the master password. Sync problems never get in the way of the
  * local vault.
  */
 export function SyncSettings() {
   const titleId = useId();
   const { sync, error } = useSyncStatus();
-  const [dialog, setDialog] = useState<"enable" | "addDevice" | "turnOff" | "signIn" | null>(null);
+  const [dialog, setDialog] = useState<"enable" | "addDevice" | "turnOff" | "signIn" | "deleteAccount" | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -114,6 +116,11 @@ export function SyncSettings() {
           </button>
         </div>
         <DevicesList refreshKey={refreshKey} />
+        <div className="row">
+          <button type="button" className="danger-text" onClick={() => setDialog("deleteAccount")}>
+            Delete sync account
+          </button>
+        </div>
       </>
     );
   }
@@ -130,6 +137,13 @@ export function SyncSettings() {
       {dialog === "enable" && <EnableSyncDialog onClose={() => setDialog(null)} />}
       {dialog === "addDevice" && <AddDeviceDialog onClose={() => setDialog(null)} />}
       {dialog === "signIn" && <SignInDialog onClose={() => setDialog(null)} />}
+      {dialog === "deleteAccount" && sync?.account && (
+        <DeleteAccountDialog
+          username={sync.account.username}
+          onClose={() => setDialog(null)}
+          onDeleted={() => setDialog(null)}
+        />
+      )}
       {dialog === "turnOff" && (
         <ConfirmDialog
           title="Turn off sync"

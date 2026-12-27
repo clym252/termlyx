@@ -562,3 +562,20 @@ fn recovery_auth_differs_from_wrap_key() {
     let auth = recovery_auth_key(recovery.expose_secret());
     assert_ne!(auth.expose_secret(), recovery.expose_secret());
 }
+
+/// Format v2 checks (`docs/crypto.md`, "Format v2"), cross-checked with an
+/// independent HMAC-SHA256 HKDF. Pinned so the add-device
+/// code and the safety code cannot drift between app versions.
+#[test]
+fn vault_check_and_safety_code_known_answers() {
+    let vault_id = "0198c0de-0000-7000-8000-000000000001";
+    let check = core_crypto::vault_key_check(&[0x42; 32], vault_id);
+    assert_eq!(
+        data_encoding::HEXLOWER.encode(&check),
+        "c89c6750e992cfef27870364c7e5627e"
+    );
+    assert_eq!(
+        core_crypto::safety_code(&[0x42; 32], vault_id),
+        "BTEG-HAUO-5F6N-UMDQ"
+    );
+}

@@ -134,6 +134,20 @@ pub struct AccountMaterial {
     pub secret_by_recovery: Vec<u8>,
     #[serde(with = "b64")]
     pub sealed_vault_key: Vec<u8>,
+    /// Format v2: the vault key wrapped under the account secret (73 bytes),
+    /// which a server cannot forge. Absent on a v1 account; older clients
+    /// ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "b64_opt")]
+    pub vault_key_by_account: Option<Vec<u8>>,
+}
+
+/// `PUT /v1/account/vault-wrap`: a device uploads the format v2 vault key
+/// wrap of a v1 account (`docs/protocol.md`, "Format v2 upgrade").
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultWrapReq {
+    #[serde(with = "b64")]
+    pub vault_key_by_account: Vec<u8>,
 }
 
 /// `POST /v1/prelogin`.
@@ -324,6 +338,19 @@ pub struct RecoveryUpdateReq {
     pub recovery_auth_key: Vec<u8>,
     #[serde(with = "b64")]
     pub secret_by_recovery: Vec<u8>,
+}
+
+/// `POST /v1/account/delete`: a signed-in device deletes the whole account
+/// for good (every device, session and synced record). The body proves the
+/// master password with the current `authKey`, checked like a sign-in (wrong
+/// keys count toward the lockout), so a stolen session token alone cannot
+/// delete an account. Added in protocol 1 without a version bump: an older
+/// server answers `404 not_found`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountDeleteReq {
+    #[serde(with = "b64")]
+    pub auth_key: Vec<u8>,
 }
 
 /// One sealed record as the server stores and relays it.
@@ -557,6 +584,14 @@ impl fmt::Debug for RecoveryUpdateReq {
     }
 }
 
+impl fmt::Debug for AccountDeleteReq {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AccountDeleteReq")
+            .field("auth_key", &Redacted)
+            .finish()
+    }
+}
+
 impl fmt::Debug for WireRow {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WireRow")
@@ -611,6 +646,7 @@ mod tests {
                 secret_by_kek: vec![2],
                 secret_by_recovery: vec![3],
                 sealed_vault_key: vec![4],
+                vault_key_by_account: None,
                 vault_id: "v".into(),
                 key_version: 1,
             },
@@ -716,6 +752,7 @@ mod tests {
             secret_by_kek: vec![2],
             secret_by_recovery: vec![3],
             sealed_vault_key: vec![4],
+            vault_key_by_account: None,
         };
         let reg = RegisterReq {
             invite_token: vec![0xAA; 3],
@@ -828,6 +865,7 @@ mod tests {
             secret_by_kek: canary.clone(),
             secret_by_recovery: canary.clone(),
             sealed_vault_key: canary.clone(),
+            vault_key_by_account: None,
         };
         let dumps = [
             format!("{material:?}"),

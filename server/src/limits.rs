@@ -20,7 +20,7 @@ use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
 use std::hash::Hash;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::request::Parts;
@@ -283,16 +283,70 @@ impl ClientIp {
     }
 }
 
+/// The reverse proxies whose `X-Forwarded-For` header is believed
+/// ([`crate::config::Config::trusted_proxies`]). The router puts it in every
+/// request's extensions.
+#[derive(Debug, Clone, Default)]
+pub struct TrustedProxies(pub Arc<[IpAddr]>);
+
+impl TrustedProxies {
+    fn trusts(&self, ip: IpAddr) -> bool {
+        let ip = ip.to_canonical();
+        self.0.iter().any(|p| p.to_canonical() == ip)
+    }
+
+    /// The client behind a request that arrived from `peer` with the
+    /// `X-Forwarded-For` value `forwarded` (every header, comma-joined).
+    /// Only a trusted `peer` is believed; the list is read from the right,
+    /// and the first address that is not itself a trusted proxy is the
+    /// client (everything left of it could be made up by that client). A
+    /// value that does not parse stops the walk at the last trusted hop.
+    pub fn client_of(&self, peer: IpAddr, forwarded: Option<&str>) -> IpAddr {
+        if !self.trusts(peer) {
+            return peer;
+        }
+        let Some(list) = forwarded else {
+            return peer;
+        };
+        let mut client = peer;
+        for hop in list.rsplit(',') {
+            let Ok(ip) = hop.trim().parse::<IpAddr>() else {
+                return client;
+            };
+            client = ip;
+            if !self.trusts(ip) {
+                break;
+            }
+        }
+        client
+    }
+}
+
 impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
     type Rejection = Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
-        Ok(parts
+        let Some(peer) = parts
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
-            .map_or(ClientIp(IpAddr::V4(Ipv4Addr::UNSPECIFIED)), |c| {
-                ClientIp::from_addr(c.0.ip())
-            }))
+            .map(|c| c.0.ip())
+        else {
+            return Ok(ClientIp(IpAddr::V4(Ipv4Addr::UNSPECIFIED)));
+        };
+        let ip = match parts.extensions.get::<TrustedProxies>() {
+            Some(proxies) if !proxies.0.is_empty() => {
+                let forwarded = parts
+                    .headers
+                    .get_all("x-forwarded-for")
+                    .iter()
+                    .filter_map(|v| v.to_str().ok())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                proxies.client_of(peer, (!forwarded.is_empty()).then_some(forwarded.as_str()))
+            }
+            _ => peer,
+        };
+        Ok(ClientIp::from_addr(ip))
     }
 }
 
@@ -302,6 +356,38 @@ mod tests {
 
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn forwarded_for_is_believed_only_from_a_trusted_proxy() {
+        let proxies = TrustedProxies(vec![ip("10.0.0.2"), ip("10.0.0.3")].into());
+        // Not from a proxy: the header is the client's own claim.
+        assert_eq!(
+            proxies.client_of(ip("203.0.113.9"), Some("198.51.100.1")),
+            ip("203.0.113.9")
+        );
+        // From a proxy without the header: the proxy.
+        assert_eq!(proxies.client_of(ip("10.0.0.2"), None), ip("10.0.0.2"));
+        // The right-most address that is not a proxy; the rest is untrusted.
+        assert_eq!(
+            proxies.client_of(ip("10.0.0.2"), Some("1.2.3.4, 198.51.100.7, 10.0.0.3")),
+            ip("198.51.100.7")
+        );
+        // Garbage stops at the last trusted hop instead of trusting it.
+        assert_eq!(
+            proxies.client_of(ip("10.0.0.2"), Some("198.51.100.7, nope")),
+            ip("10.0.0.2")
+        );
+        // IPv4-mapped IPv6 peers match their IPv4 proxy entry.
+        assert_eq!(
+            proxies.client_of(ip("::ffff:10.0.0.2"), Some("198.51.100.7")),
+            ip("198.51.100.7")
+        );
+        // No proxies configured: nothing is believed.
+        assert_eq!(
+            TrustedProxies::default().client_of(ip("10.0.0.2"), Some("198.51.100.7")),
+            ip("10.0.0.2")
+        );
     }
 
     #[test]

@@ -34,6 +34,17 @@ describe("AboutSettings", () => {
     expect(await screen.findByText("Termlyx 0.1.0")).toBeTruthy();
   });
 
+  it("shows the privacy policy and support contact, each with Copy", async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+    render(<AboutSettings />);
+    expect(screen.getByText(/docs\/privacy\.md$/)).toBeTruthy();
+    expect(screen.getByText("chaslabs@clym.ca")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy privacy policy" }));
+    expect(await screen.findByRole("button", { name: "Copy privacy policy" })).toBeTruthy();
+    expect(write).toHaveBeenCalledWith("https://github.com/clym252/termlyx/blob/main/docs/privacy.md");
+  });
+
   it("opens the third-party licenses", async () => {
     render(<AboutSettings />);
     fireEvent.click(screen.getByRole("button", { name: "Third-party licenses" }));

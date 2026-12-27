@@ -1,5 +1,5 @@
 /**
- * Settings → Background (iOS and Android): Keep sessions alive in the
+ * Settings → Background (Android; iOS only with the `ios-keepalive` build): Keep sessions alive in the
  * background, off by default on iOS and on by default on Android (where a
  * foreground service with a count-only notification does the job, needs no
  * permission and so never turns itself off; the choice is stored as "on" or

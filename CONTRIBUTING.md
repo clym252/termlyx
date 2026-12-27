@@ -2,8 +2,13 @@
 
 Termlyx is a clean-room project. Do not copy code, assets or text from any proprietary SSH client.
 
-By contributing you agree your work is licensed under Apache-2.0 (see
-[LICENSE](LICENSE)). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Termlyx is licensed under the PolyForm Noncommercial License 1.0.0 (see
+[LICENSE](LICENSE)) and is also offered under a commercial licence (see
+[COMMERCIAL.md](COMMERCIAL.md)). By contributing you agree that your work is
+licensed under the PolyForm Noncommercial License 1.0.0, and you also grant
+the maintainer (clym252) a perpetual, worldwide, non-exclusive, royalty-free
+licence to use, change and distribute your contribution, and to license it to
+others under other terms, including commercial ones. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 For a security problem, see [SECURITY.md](SECURITY.md) instead of opening an
 issue.
 
@@ -14,7 +19,7 @@ issue.
 3. Add or update tests for what you change; run them (below).
 4. Sign off every commit (DCO): `git commit -s`. This adds a
    `Signed-off-by:` line certifying you wrote the change or may submit it
-   under the project license (<https://developercertificate.org/>).
+   under the terms above (<https://developercertificate.org/>).
 5. Open the PR against `dev`. `main` only takes releases; see
    [RELEASING.md](RELEASING.md).
 

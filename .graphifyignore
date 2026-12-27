@@ -1,0 +1,3 @@
+# Left out of the Graphify map: vendored, generated or raw data
+vendor/
+apps/tauri/src-tauri/gen/

@@ -1,6 +1,15 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { PASSWORD, createVault, nav } from "./helpers";
+
+/** Clicks Reveal on `name`, then confirms with the master password. */
+async function reveal(scope: Locator, name: string) {
+  await scope.getByRole("button", { name }).click();
+  const form = scope.getByRole("form", { name });
+  await form.getByLabel("Master password").fill(PASSWORD);
+  await form.getByRole("button", { name: "Show" }).click();
+}
+
 
 const badge = (page: Page) => page.getByTestId("conflict-badge");
 const card = (page: Page, title: string) => page.getByRole("article", { name: title });
@@ -171,8 +180,17 @@ test("reveal_secret_in_conflict", async ({ page }) => {
   expect(await html()).not.toContain("hunter2-current");
   expect(await html()).not.toContain("swordfish-other");
 
-  // Revealing one side shows only that side.
+  // Reveal asks for the master password; a wrong one shows nothing.
   await row.getByRole("button", { name: "Reveal Password of the other version" }).click();
+  const ask = row.getByRole("form", { name: "Reveal Password of the other version" });
+  await ask.getByLabel("Master password").fill("not-the-password");
+  await ask.getByRole("button", { name: "Show" }).click();
+  await expect(row.getByRole("alert")).toBeVisible();
+  expect(await html()).not.toContain("swordfish-other");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+
+  // Revealing one side shows only that side.
+  await reveal(row, "Reveal Password of the other version");
   await expect(row).toContainText("swordfish-other");
   expect(await html()).not.toContain("hunter2-current");
 
@@ -182,7 +200,7 @@ test("reveal_secret_in_conflict", async ({ page }) => {
   expect(await html()).not.toContain("swordfish-other");
 
   // It also re-masks by itself.
-  await row.getByRole("button", { name: "Reveal Password of the current version" }).click();
+  await reveal(row, "Reveal Password of the current version");
   await expect(row).toContainText("hunter2-current");
   await page.clock.runFor(31_000);
   await expect(row).not.toContainText("hunter2-current");
@@ -241,7 +259,7 @@ test("locking_drops_conflicts_and_revealed_secrets", async ({ page }) => {
     other: { id: "i1", label: "deploy", username: "root", password: "swordfish-other" },
   });
   await openConflicts(page);
-  await card(page, "Identity · deploy").getByRole("button", { name: "Reveal Password of the other version" }).click();
+  await reveal(card(page, "Identity · deploy"), "Reveal Password of the other version");
   await expect(page.getByText("swordfish-other")).toBeVisible();
 
   await page.getByRole("button", { name: "Lock vault" }).click();

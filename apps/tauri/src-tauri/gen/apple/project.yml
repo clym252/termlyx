@@ -61,9 +61,10 @@ targets:
         NSLocalNetworkUsageDescription: Termlyx connects to SSH servers on your local network.
         NSFaceIDUsageDescription: Termlyx uses Face ID to unlock your vault without typing your master password.
         NSCameraUsageDescription: Termlyx uses the camera to scan the QR code that adds this device to your sync.
-        NSLocationWhenInUseUsageDescription: Only while "Keep sessions alive" is on, Termlyx uses location updates to keep your SSH sessions connected in the background. Your location is never stored or sent anywhere.
-        # Background location: the opt-in keep-alive (Keep sessions alive).
-        UIBackgroundModes: [location]
+        # No location keys: background keep-alive through location is off in
+        # store builds (App Store guideline 2.5.4). The `ios-keepalive` cargo
+        # feature brings it back with NSLocationWhenInUseUsageDescription and
+        # UIBackgroundModes: [location].
         # Termlyx's local folder shows in the Files app (SFTP downloads and uploads).
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

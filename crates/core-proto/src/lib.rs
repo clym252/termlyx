@@ -18,7 +18,9 @@ pub mod code;
 pub mod short_code;
 
 pub use api::*;
-pub use code::{CodeError, CodeKind, JoinCode, fingerprint_text};
+pub use code::{
+    CodeError, CodeKind, JoinCode, VAULT_CHECK_LEN as JOIN_CODE_VAULT_CHECK_LEN, fingerprint_text,
+};
 pub use short_code::{
     DEFAULT_PORT, ShortCode, client_proof, host_binding, parse_address, server_proof,
     verify_client_proof, verify_server_proof,

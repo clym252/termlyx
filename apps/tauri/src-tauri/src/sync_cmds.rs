@@ -286,6 +286,13 @@ pub struct JoinOutcome {
     pub backup: Option<String>,
     /// This device's own vault was reconnected to sync: its records stayed.
     pub reconnected: bool,
+    /// Format v2: the vault key was proven (the account's v2 wrap, or the
+    /// add-device code's check). When false, the person compares
+    /// `safety_code` with another device.
+    pub key_proven: bool,
+    /// The vault's safety code, to compare with another device. A one-way
+    /// fingerprint of the vault key, not a secret.
+    pub safety_code: Option<String>,
 }
 
 /// Result of `sync_recover`: the account has a new password, nothing was
@@ -306,6 +313,9 @@ pub struct LinkCodeDto {
     /// The server address the code carries (what the new device connects to).
     pub server: String,
     pub expires_at: i64,
+    /// This vault's safety code, shown beside the code for the new device to
+    /// compare. A one-way fingerprint of the vault key, not a secret.
+    pub safety_code: Option<String>,
 }
 
 impl std::fmt::Debug for LinkCodeDto {
@@ -314,6 +324,7 @@ impl std::fmt::Debug for LinkCodeDto {
             .field("code", &"[REDACTED]")
             .field("server", &self.server)
             .field("expires_at", &self.expires_at)
+            .field("safety_code", &self.safety_code)
             .finish()
     }
 }
@@ -936,6 +947,8 @@ impl AppState {
         Ok(JoinOutcome {
             backup: joined.backup.map(|p| p.display().to_string()),
             reconnected: joined.reconnected,
+            key_proven: joined.key_proven,
+            safety_code: flows::safety_code(&vault).await?,
         })
     }
 
@@ -1043,6 +1056,21 @@ impl AppState {
         Ok(())
     }
 
+    /// Deletes the sync account for good (every device, session and synced
+    /// record on the server), then turns sync off here. The master password
+    /// is checked locally before anything is sent (`wrongPassword`). An
+    /// older server without deletion: `updateServer`. Every local record
+    /// stays.
+    pub async fn sync_delete_account(&self, password: SecretString) -> Result<(), CmdError> {
+        let vault = self.shared_vault()?;
+        {
+            let slot = self.0.sync.running.read().await;
+            let r = slot.as_ref().ok_or_else(sync_off)?;
+            flows::delete_account(&vault, &r.handle, password).await?;
+        }
+        self.sync_turn_off().await
+    }
+
     /// An add-device code for another device.
     pub async fn sync_link_code(&self) -> Result<LinkCodeDto, CmdError> {
         self.sync_link_code_at(None).await
@@ -1055,14 +1083,16 @@ impl AppState {
         address: Option<String>,
     ) -> Result<LinkCodeDto, CmdError> {
         let address = address.map(|a| parse_server_address(&a)).transpose()?;
+        let vault = self.shared_vault()?;
         let slot = self.0.sync.running.read().await;
         let r = slot.as_ref().ok_or_else(sync_off)?;
         let (code, server, expires_at) =
-            flows::create_link_code(&r.handle, address.as_deref()).await?;
+            flows::create_link_code(&vault, &r.handle, address.as_deref()).await?;
         Ok(LinkCodeDto {
             code,
             server,
             expires_at,
+            safety_code: flows::safety_code(&vault).await?,
         })
     }
 
@@ -1203,16 +1233,22 @@ impl AppState {
     /// The value of one secret field of one version of a conflict, for the
     /// Conflicts view's reveal button. Together with the key export this is
     /// where a secret leaves the vault on purpose: one field at a time, only
-    /// fields the vault lists as secret (others are `invalid`).
+    /// fields the vault lists as secret (others are `invalid`). Like the key
+    /// export, it asks for the master password first: re-authentication
+    /// before every secret egress.
     pub async fn conflicts_reveal(
         &self,
         id: Id,
         side: ConflictSideDto,
         field: &str,
+        password: SecretString,
     ) -> Result<SecretString, CmdError> {
         let field = field.to_owned();
-        self.with_vault(move |v| Ok(v.reveal_conflict_field(id, side.into(), &field)?))
-            .await
+        self.with_vault(move |v| {
+            v.verify_password(&password)?;
+            Ok(v.reveal_conflict_field(id, side.into(), &field)?)
+        })
+        .await
     }
 }
 
@@ -1334,6 +1370,14 @@ pub async fn sync_turn_off(state: State<'_, AppState>) -> Result<(), CmdError> {
 }
 
 #[tauri::command]
+pub async fn sync_delete_account(
+    state: State<'_, AppState>,
+    password: SecretString,
+) -> Result<(), CmdError> {
+    state.sync_delete_account(password).await
+}
+
+#[tauri::command]
 pub async fn sync_link_code(
     state: State<'_, AppState>,
     address: Option<String>,
@@ -1390,8 +1434,9 @@ pub async fn conflicts_reveal(
     id: Id,
     side: ConflictSideDto,
     field: String,
+    password: SecretString,
 ) -> Result<String, CmdError> {
-    let secret = state.conflicts_reveal(id, side, &field).await?;
+    let secret = state.conflicts_reveal(id, side, &field, password).await?;
     Ok(secret.expose_secret().to_owned())
 }
 
@@ -1464,6 +1509,7 @@ mod tests {
             code: "tether1-CODE".into(),
             server: "https://s".into(),
             expires_at: 1,
+            safety_code: None,
         };
         let failed = EnableFailure {
             code: "storage".into(),

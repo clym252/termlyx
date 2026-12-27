@@ -32,12 +32,6 @@
 	<string>Termlyx uses Face ID to unlock your vault without typing your master password.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Termlyx connects to SSH servers on your local network.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Only while &quot;Keep sessions alive&quot; is on, Termlyx uses location updates to keep your SSH sessions connected in the background. Your location is never stored or sent anywhere.</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>location</string>
-	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
