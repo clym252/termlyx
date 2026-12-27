@@ -51,7 +51,7 @@ tokio = { workspace = true }
 toml = "1.1"
 uuid = { workspace = true }
 x509-parser = { version = "0.18", default-features = false }
-tower-http = { version = "0.6", features = ["trace", "limit"] }
+tower-http = { version = "0.7", features = ["trace", "limit"] }
 time = "0.3"
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
