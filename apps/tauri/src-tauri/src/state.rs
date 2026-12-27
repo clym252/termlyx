@@ -335,7 +335,7 @@ pub(crate) struct Inner {
     vault: VaultSlot,
     prompts: Arc<PromptBridge>,
     events: Arc<dyn EventSink>,
-    transport: Arc<dyn SshTransport>,
+    pub(crate) transport: Arc<dyn SshTransport>,
     sessions: SessionManager,
     registry: Mutex<HashMap<SessionId, SessionInfo>>,
     connections: Mutex<HashMap<Id, ConnSlot>>,
@@ -509,7 +509,7 @@ impl AppState {
 
     /// The verifier for SSH host keys: the vault's known hosts, asking the
     /// user through the prompt bridge.
-    fn host_key_verifier(&self) -> Result<Arc<dyn HostKeyVerifier>, CmdError> {
+    pub(crate) fn host_key_verifier(&self) -> Result<Arc<dyn HostKeyVerifier>, CmdError> {
         Ok(Arc::new(VaultHostKeyVerifier::new(
             self.shared_vault()?,
             self.0.prompts.clone(),

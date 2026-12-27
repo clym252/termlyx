@@ -13,6 +13,7 @@ progress and not distributed yet; see [BUILDING.md](BUILDING.md).
 - Local, remote and dynamic port forwarding.
 - Encrypted vault for hosts, keys and passwords; known-host verification;
   quick unlock through the system keychain.
+- Install a key's public half on a server from the app, like `ssh-copy-id`.
 - Optional end-to-end-encrypted sync between your own devices, through a
   server you run yourself (one binary or one Docker image).
 - In-app update check that asks before installing anything.

@@ -129,6 +129,8 @@ struct Inner {
     env: Vec<(String, String)>,
     /// Why the session ended, once it has (set by the russh handler).
     disconnect: DisconnectSlot,
+    /// The address, port and user this connection was made with.
+    login: (String, u16, String),
 }
 
 /// Why a connection's session ended: the server's disconnect message or the
@@ -216,8 +218,17 @@ impl SshConnection {
                 setup_timeout: p.connect_timeout,
                 env: p.env.clone(),
                 disconnect,
+                login: (p.host.clone(), p.port, p.username.clone()),
             }),
         })
+    }
+
+    /// Whether this connection was made to `host:port` as `username`. A
+    /// connection outlives edits to the saved host it came from, so this is
+    /// how to tell which account a command on it would act on.
+    pub fn is_login(&self, host: &str, port: u16, username: &str) -> bool {
+        let (h, p, u) = &self.inner.login;
+        h == host && *p == port && u == username
     }
 
     /// Opens an interactive shell (pty + shell) channel.

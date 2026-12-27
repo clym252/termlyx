@@ -124,6 +124,8 @@ export function createTauriApi(mobile: boolean = IS_MOBILE): TetherApi {
       invoke("key_import", { text, passphrase: passphrase ?? null, label: label ?? null }),
     keyExportPrivate: (id, password) => invoke("key_export_private", { id, password }),
     keySavePrivate: (id, password) => invoke("key_save_private", { id, password }),
+    keyInstallTarget: (keyId, hostId) => invoke("key_install_target", { keyId, hostId }),
+    keyInstall: (keyId, target) => invoke("key_install", { keyId, target }),
     knownHostsImport: (path) => invoke("known_hosts_import", { path }),
     pickFile: (options) => open({ multiple: false, directory: false, ...options }),
     scanQr: async () => {

@@ -37,7 +37,7 @@ device and is not copied to iCloud Keychain.
 ## Network connections
 
 - **SSH and SFTP servers.** Termlyx connects only to servers you add, when you
-  start a terminal, file transfer or port forward. Those servers see your IP
+  start a terminal, file transfer or port forward, or install a key. Those servers see your IP
   address and whatever you send them; they are run by you or by whoever you
   choose.
 - **Sync (optional).** If you turn on sync, Termlyx exchanges your vault with

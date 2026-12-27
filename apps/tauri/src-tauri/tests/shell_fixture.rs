@@ -1256,3 +1256,76 @@ async fn session_tmux_names_each_tabs_session_and_reattaches() {
     .await;
     h.state.close_all_sessions("main").await;
 }
+
+/// Takes the test key's line out of the fixture's `authorized_keys` on drop,
+/// even if the test panics.
+struct InstalledKeyGuard;
+
+const INSTALLED_COMMENT: &str = "tether-install-test-key";
+
+impl Drop for InstalledKeyGuard {
+    fn drop(&mut self) {
+        let file = "/config/.ssh/authorized_keys";
+        let script = format!(
+            "grep -vF ' {INSTALLED_COMMENT}' {file} > /tmp/ak.install; \
+             cat /tmp/ak.install > {file}; rm -f /tmp/ak.install"
+        );
+        let _ = std::process::Command::new("docker")
+            .args(["exec", "tether-sshd", "sh", "-c", &script])
+            .status();
+    }
+}
+
+/// The whole "install on a server" flow: password login, the key goes in
+/// once, and it then signs in by itself. A connection still open with an
+/// older login is not used.
+#[tokio::test]
+async fn install_key_adds_it_once_and_it_signs_in() {
+    use tether_app_lib::key_install_cmds::{KeyInstallOutcome, KeySignIn};
+    use tether_app_lib::vault_cmds::KeyAlgoDto;
+    if !fixture_enabled() {
+        return;
+    }
+    let h = harness(true, || PromptResponse::Accept { save: true });
+    let state = &h.state;
+    let login = |username: &str| serde_json::json!({"label": "fixture", "username": username, "password": "tether-test"});
+    let identity = state
+        .upsert_entity("identity", login("tether"))
+        .await
+        .unwrap();
+    let host = state
+        .upsert_entity(
+            "host",
+            serde_json::json!({"label": "fixture", "address": "127.0.0.1",
+                "settings": {"port": 2222, "identityId": identity["id"]}}),
+        )
+        .await
+        .unwrap();
+    let host_id: uuid::Uuid = host["id"].as_str().unwrap().parse().unwrap();
+    let key = state
+        .key_generate(KeyAlgoDto::Ed25519, INSTALLED_COMMENT.into(), None)
+        .await
+        .unwrap();
+    let target = state.key_install_target(key.id, host_id).await.unwrap();
+    assert_eq!((target.port, target.username.as_str()), (2222, "tether"));
+
+    let _cleanup = InstalledKeyGuard;
+    let first = state.key_install(key.id, target.clone()).await.unwrap();
+    assert_eq!(first.outcome, KeyInstallOutcome::Added);
+    assert_eq!(first.sign_in, KeySignIn::Accepted);
+    let again = state.key_install(key.id, target).await.unwrap();
+    assert_eq!(again.outcome, KeyInstallOutcome::Present);
+    assert_eq!(again.sign_in, KeySignIn::Accepted);
+
+    // SFTP holds a connection signed in as `tether`; the host's login then
+    // changes. What the user confirms now is not what that connection is.
+    state.sftp_open(host_id).await.unwrap();
+    let mut changed = login("someone-else");
+    changed["id"] = identity["id"].clone();
+    state.upsert_entity("identity", changed).await.unwrap();
+    let target = state.key_install_target(key.id, host_id).await.unwrap();
+    assert_eq!(target.username, "someone-else");
+    let e = state.key_install(key.id, target).await.unwrap_err();
+    assert_eq!(e.code, "targetChanged", "{e}");
+    state.sftp_close(host_id).await;
+}

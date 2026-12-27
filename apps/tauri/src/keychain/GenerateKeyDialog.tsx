@@ -4,6 +4,7 @@ import type { KeyAlgo, SshKey } from "../api/types";
 import { copyText } from "../ui/clipboard";
 import { Dialog } from "../ui/Dialog";
 import { describeError } from "../ui/errors";
+import { InstallKeyDialog } from "./InstallKeyDialog";
 
 const ALGORITHMS: { value: KeyAlgo; label: string }[] = [
   { value: "ed25519", label: "Ed25519 (recommended)" },
@@ -40,7 +41,8 @@ interface GenerateKeyDialogProps {
 
 /**
  * Generates a key pair in the backend. Only the public half comes back: the
- * dialog then shows the fingerprint and offers the public key to copy. The
+ * dialog then shows the fingerprint and offers the public key to copy or to
+ * install on a host. The
  * optional passphrase is read from the form at submit and the form is
  * reset; it is never held in React state.
  */
@@ -52,6 +54,7 @@ export function GenerateKeyDialog({ onClose, onGenerated }: GenerateKeyDialogPro
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<SshKey | null>(null);
   const [note, setNote] = useState("Key generated");
+  const [installing, setInstalling] = useState(false);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -81,30 +84,38 @@ export function GenerateKeyDialog({ onClose, onGenerated }: GenerateKeyDialogPro
 
   if (created) {
     return (
-      <Dialog title="Generate key" onClose={onClose}>
-        <div className="dialog-content">
-          <p role="status">{note}</p>
-          <dl className="key-facts">
-            <dt className="muted small">Label</dt>
-            <dd>{created.label}</dd>
-            <dt className="muted small">Type</dt>
-            <dd>{created.algorithm}</dd>
-            <dt className="muted small">Fingerprint</dt>
-            <dd className="mono fingerprint" data-testid="fingerprint">
-              {created.fingerprint}
-            </dd>
-          </dl>
-          <p className="muted small">Add the public key to a server's authorized_keys to sign in with this key.</p>
-        </div>
-        <div className="dialog-actions">
-          <button type="button" onClick={() => void copyPublic(created)}>
-            Copy public key
-          </button>
-          <button type="button" className="primary" onClick={onClose}>
-            Done
-          </button>
-        </div>
-      </Dialog>
+      <>
+        <Dialog title="Generate key" onClose={onClose}>
+          <div className="dialog-content">
+            <p role="status">{note}</p>
+            <dl className="key-facts">
+              <dt className="muted small">Label</dt>
+              <dd>{created.label}</dd>
+              <dt className="muted small">Type</dt>
+              <dd>{created.algorithm}</dd>
+              <dt className="muted small">Fingerprint</dt>
+              <dd className="mono fingerprint" data-testid="fingerprint">
+                {created.fingerprint}
+              </dd>
+            </dl>
+            <p className="muted small">A server lets you sign in with this key once its public key is installed there.</p>
+            <div className="row">
+              <button type="button" onClick={() => setInstalling(true)}>
+                Install on a server…
+              </button>
+            </div>
+          </div>
+          <div className="dialog-actions">
+            <button type="button" onClick={() => void copyPublic(created)}>
+              Copy public key
+            </button>
+            <button type="button" className="primary" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        </Dialog>
+        {installing && <InstallKeyDialog sshKey={created} onClose={() => setInstalling(false)} />}
+      </>
     );
   }
 

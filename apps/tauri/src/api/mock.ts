@@ -46,6 +46,8 @@ import type {
   KeepAliveStatus,
   Identity,
   KeyAlgo,
+  KeyInstalled,
+  KeyInstallTarget,
   KnownHost,
   LocalEntry,
   LocalShell,
@@ -136,6 +138,10 @@ export interface MockControls {
   savedToDevice(): string[];
   /** What the next native file dialog (`pickFile`, `keySavePrivate`) resolves with: a path, or `null` for a cancelled dialog (the default). */
   setPick(path: string | null): void;
+  /** How the next `keyInstall` ends: an error (nothing installed), or what the sign-in check says (default accepted). */
+  setKeyInstall(next: { fail: { code: ErrorCode; message: string } } | { signIn: KeyInstalled["signIn"] }): void;
+  /** Every public key line installed so far, as `user@address:port line`. */
+  installedKeys(): string[];
   /** The options of every `pickFile` call so far. */
   pickCalls(): PickFileOptions[];
   /** What the next `scanQr` resolves with: the scanned text, or `null` for a cancelled or refused camera (the default). */
@@ -581,6 +587,8 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
   const knownHosts = new Map<Id, KnownHost>();
   const rules = new Map<Id, ForwardRule>();
   const snippets = new Map<Id, Snippet>();
+  const installedKeys = new Set<string>();
+  let nextKeyInstall: Parameters<MockControls["setKeyInstall"]>[0] = { signIn: "accepted" };
 
   // runtime
   const sessions = new Map<string, SessionRecord>();
@@ -1120,6 +1128,19 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
     return keyDto(record);
   }
 
+  function installTarget(keyId: Id, hostId: Id): KeyInstallTarget {
+    if (!keys.has(keyId)) throw notFound("ssh_key", keyId);
+    const eff = effective(hostId);
+    const login = eff.identityId.value === null ? undefined : identities.get(eff.identityId.value);
+    return {
+      hostId,
+      address: hosts.get(hostId)!.address,
+      port: eff.port.value,
+      username: login?.username || "me",
+      usesKey: login?.keyId === keyId,
+    };
+  }
+
   function readFile(path: string): string {
     const text = files.get(path);
     if (text === undefined) throw apiError("io", `could not read ${path}`);
@@ -1518,6 +1539,23 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
       if (!key) throw notFound("ssh_key", id);
       if (pickedFile !== null) files.set(pickedFile, key.privateOpenssh);
       return pickedFile;
+    },
+    async keyInstallTarget(keyId, hostId) {
+      requireVault();
+      return installTarget(keyId, hostId);
+    },
+    async keyInstall(keyId, target) {
+      requireVault();
+      if (JSON.stringify(installTarget(keyId, target.hostId)) !== JSON.stringify(target)) {
+        throw apiError("targetChanged", "This host's address or login has just changed. Check it and try again.");
+      }
+      const next = nextKeyInstall;
+      nextKeyInstall = { signIn: "accepted" };
+      if ("fail" in next) throw apiError(next.fail.code, next.fail.message);
+      const line = `${target.username}@${target.address}:${target.port} ${keys.get(keyId)!.publicOpenssh}`;
+      const outcome = installedKeys.has(line) ? "present" : "added";
+      installedKeys.add(line);
+      return { outcome, signIn: next.signIn };
     },
     async pickFile(options) {
       pickCalls.push(clone(options ?? {}));
@@ -2096,6 +2134,12 @@ export function createMockApi(seed: MockSeed = {}): MockTetherApi {
       },
       setFile(path, text) {
         files.set(path, text);
+      },
+      setKeyInstall(next) {
+        nextKeyInstall = next;
+      },
+      installedKeys() {
+        return [...installedKeys];
       },
       setPick(path) {
         pickedFile = path;

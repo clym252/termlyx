@@ -71,6 +71,8 @@
   "SkippedEntry": ["name", "reason"],
   "KnownHostsImportReport": ["added", "alreadyKnown"],
   "KeyExport": ["privateOpenssh"],
+  "KeyInstallTarget": ["hostId", "address", "port", "username", "usesKey"],
+  "KeyInstalled": ["outcome", "signIn"],
   "OpenedSession": ["sessionId"],
   "SessionClosed": ["reason", "exitStatus"],
   "SessionTarget.host": ["kind", "hostId", "reattachTmux"],

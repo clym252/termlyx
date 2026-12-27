@@ -35,6 +35,8 @@
     "allow-key-import",
     "allow-key-export-private",
     "allow-key-save-private",
+    "allow-key-install-target",
+    "allow-key-install",
     "allow-known-hosts-import",
     "allow-sync-status",
     "allow-sync-parse-code",

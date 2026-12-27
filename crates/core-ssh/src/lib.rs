@@ -1,6 +1,7 @@
 //! SSH engine for Tether: a transport trait plus a russh-backed implementation,
 //! a shared connection with channels (shells, SFTP) and port forwarding.
 
+mod authorized_keys;
 mod connection;
 mod deadline;
 mod error;
@@ -16,6 +17,9 @@ mod socks5;
 mod tmux;
 mod transport;
 
+pub use authorized_keys::{
+    INSTALL_KEY_MAX_BYTES, InstallKeyReply, install_key_command, parse_install_key_reply,
+};
 pub use connection::{
     ChannelStream, ClosedSignal, ExecOutput, ForwardedConnection, RemoteListener, SftpChannel,
     ShellOptions, SshConnection,
