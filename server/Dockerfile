@@ -7,7 +7,7 @@
 # ---- build -----------------------------------------------------------------
 # Same Rust version as rust-toolchain.toml. Pinned by digest (tag: rust:1.100.0-trixie);
 # bump both together on purpose.
-FROM rust:1.100.0-trixie@sha256:223cc32ddca8f3ee90c436dbc94b6b5f052ea7f9653c5201e9612f08ad7d21b8 AS build
+FROM rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f AS build
 
 # Small build hosts (the target VM has 2 vCPU / 2-4 GB): two jobs, no LTO,
 # many codegen units, no symbols. Lower peak memory, slightly larger binary.
@@ -39,7 +39,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # ---- runtime ---------------------------------------------------------------
 # Pinned by digest (tag: debian:trixie-slim); bump on purpose.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
