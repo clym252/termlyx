@@ -335,7 +335,7 @@ pub(crate) struct Inner {
     vault: VaultSlot,
     prompts: Arc<PromptBridge>,
     events: Arc<dyn EventSink>,
-    transport: Arc<dyn SshTransport>,
+    pub(crate) transport: Arc<dyn SshTransport>,
     sessions: SessionManager,
     registry: Mutex<HashMap<SessionId, SessionInfo>>,
     connections: Mutex<HashMap<Id, ConnSlot>>,

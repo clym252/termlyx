@@ -86,7 +86,7 @@ use tokio::time::{Instant, timeout_at};
 use tracing::{debug, warn};
 
 use crate::error::SshError;
-use crate::hostkey::HostKeyVerifier;
+use crate::hostkey::{HostKeyInfo, HostKeyVerifier, RememberingVerifier};
 use crate::progress::{ConnectProgress, NoProgress};
 use crate::prompter::AuthPrompter;
 use crate::russh_impl::{ClientHandler, establish};
@@ -129,6 +129,10 @@ struct Inner {
     env: Vec<(String, String)>,
     /// Why the session ended, once it has (set by the russh handler).
     disconnect: DisconnectSlot,
+    /// The address, port and user this connection was made with.
+    login: (String, u16, String),
+    /// The server's host key, as the verifier accepted it.
+    host_key: Option<HostKeyInfo>,
 }
 
 /// Why a connection's session ended: the server's disconnect message or the
@@ -195,9 +199,13 @@ impl SshConnection {
     ) -> Result<Self, SshError> {
         let forwards = Arc::new(ForwardRoutes::default());
         let disconnect = DisconnectSlot::default();
+        let v = Arc::new(RememberingVerifier {
+            inner: v,
+            accepted: OnceLock::new(),
+        });
         let (handle, closed) = establish(
             p,
-            v,
+            v.clone(),
             prompter,
             forwards.clone(),
             disconnect.clone(),
@@ -216,8 +224,24 @@ impl SshConnection {
                 setup_timeout: p.connect_timeout,
                 env: p.env.clone(),
                 disconnect,
+                login: (p.host.clone(), p.port, p.username.clone()),
+                host_key: v.accepted.get().cloned(),
             }),
         })
+    }
+
+    /// Whether this connection was made to `host:port` as `username`. A
+    /// connection outlives edits to the saved host it came from, so this is
+    /// how to tell which account a command on it would act on.
+    pub fn is_login(&self, host: &str, port: u16, username: &str) -> bool {
+        let (h, p, u) = &self.inner.login;
+        h == host && *p == port && u == username
+    }
+
+    /// The server's host key this connection was accepted with, for a
+    /// [`SameHostKey`](crate::SameHostKey) check on another connection.
+    pub fn host_key(&self) -> Option<&HostKeyInfo> {
+        self.inner.host_key.as_ref()
     }
 
     /// Opens an interactive shell (pty + shell) channel.

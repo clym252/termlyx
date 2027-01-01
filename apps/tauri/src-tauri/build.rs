@@ -36,6 +36,8 @@ const COMMANDS: &[&str] = &[
     "key_import",
     "key_export_private",
     "key_save_private",
+    "key_install_target",
+    "key_install",
     "known_hosts_import",
     // sync, password change, conflicts
     "sync_status",

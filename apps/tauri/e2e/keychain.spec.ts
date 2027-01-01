@@ -363,3 +363,31 @@ test("forward_start_error_survives_other_rules_events", async ({ page }) => {
   await alpha.getByRole("button", { name: "Start" }).click();
   await expect(alpha.getByRole("status")).toContainText("Active");
 });
+
+test("install_public_key_on_a_host", async ({ page }) => {
+  await createVault(page);
+  const line = await page.evaluate(async () => {
+    const api = window.__tetherMock;
+    const key = await api.keyGenerate("ed25519", "laptop");
+    const login = await api.upsertEntity("identity", { label: "ops", username: "deploy" });
+    await api.upsertEntity("host", { label: "web", address: "192.0.2.10", settings: { identityId: login.id } });
+    return key.publicOpenssh;
+  });
+  await goTo(page, "Keychain");
+  await rowOf(keyList(page), "laptop").getByRole("button", { name: "Edit key laptop" }).click();
+  await page.getByRole("button", { name: "Install on a server…" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Install public key" });
+  const install = dialog.getByRole("button", { name: "Install key" });
+  await expect(install).toBeDisabled();
+  await dialog.getByLabel("Host").selectOption({ label: "web (192.0.2.10)" });
+  await expect(dialog.getByTestId("install-target")).toContainText("192.0.2.10, port 22");
+  await expect(dialog.getByTestId("install-target")).toContainText("deploy");
+  await install.click();
+  await expect(dialog.getByRole("status")).toHaveText("laptop is now installed for deploy@192.0.2.10.");
+  expect(await page.evaluate(() => window.__tetherMock.control.installedKeys())).toEqual([
+    `deploy@192.0.2.10:22 ${line}`,
+  ]);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("dialog", { name: "Edit key laptop" })).toBeVisible();
+});

@@ -28,6 +28,9 @@ behind a reverse proxy (see `trusted_proxies` in `docs/self-host.md`).
   from the one this device holds.
 - Server: `TERMLYX_TRUSTED_PROXIES` lets the per-IP rate limit see the real
   client behind a reverse proxy. Off by default.
+- Keys: install a key's public half on a saved server, from Edit key or right
+  after generating it. Termlyx shows the server and account first, adds the key
+  to `~/.ssh/authorized_keys` once, keeps what is there, and tests a sign-in.
 - Keys: Generate key warns on ECDSA P-256 and RSA 2048; Ed25519 stays the
   default.
 - Dependencies: the npm group (vite 8.4.1, vitest 5.1.2, playwright 1.65.2,

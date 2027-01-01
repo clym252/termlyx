@@ -1,3 +1,5 @@
+use std::sync::{Arc, OnceLock};
+
 use async_trait::async_trait;
 use russh::keys::ssh_key;
 use russh::keys::{HashAlg, PublicKey, PublicKeyOrCertificate};
@@ -85,6 +87,48 @@ pub trait HostKeyVerifier: Send + Sync {
     }
 }
 
+/// Accepts exactly one host key and asks nobody: for a second connection to
+/// a server whose key was accepted a moment ago
+/// (see [`crate::SshConnection::host_key`]).
+#[derive(Debug, Clone)]
+pub struct SameHostKey(pub HostKeyInfo);
+
+#[async_trait]
+impl HostKeyVerifier for SameHostKey {
+    async fn verify(&self, _host: &str, _port: u16, key: &HostKeyInfo) -> HostKeyDecision {
+        if key.openssh == self.0.openssh {
+            HostKeyDecision::Accept
+        } else {
+            HostKeyDecision::Reject
+        }
+    }
+
+    async fn known_algorithms(&self, _host: &str, _port: u16) -> Vec<String> {
+        vec![self.0.algorithm.clone()]
+    }
+}
+
+/// Passes every question to `inner` and remembers the key it accepted.
+pub(crate) struct RememberingVerifier {
+    pub inner: Arc<dyn HostKeyVerifier>,
+    pub accepted: OnceLock<HostKeyInfo>,
+}
+
+#[async_trait]
+impl HostKeyVerifier for RememberingVerifier {
+    async fn verify(&self, host: &str, port: u16, key: &HostKeyInfo) -> HostKeyDecision {
+        let decision = self.inner.verify(host, port, key).await;
+        if decision == HostKeyDecision::Accept {
+            let _ = self.accepted.set(key.clone());
+        }
+        decision
+    }
+
+    async fn known_algorithms(&self, host: &str, port: u16) -> Vec<String> {
+        self.inner.known_algorithms(host, port).await
+    }
+}
+
 /// Accepts every host key, i.e. performs NO host-key verification. Gated
 /// behind the `test-util` feature, for tests only: the app verifies against
 /// the vault's known hosts, and CI fails if `test-util` reaches the app's
@@ -104,6 +148,25 @@ impl HostKeyVerifier for AcceptAll {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn same_host_key_accepts_only_that_key() {
+        let info = |data: &str| HostKeyInfo {
+            algorithm: "ssh-ed25519".into(),
+            sha256_fingerprint: String::new(),
+            openssh: format!("ssh-ed25519 {data}"),
+        };
+        let v = SameHostKey(info("AAAA"));
+        assert_eq!(
+            v.verify("h", 22, &info("AAAA")).await,
+            HostKeyDecision::Accept
+        );
+        assert_eq!(
+            v.verify("h", 22, &info("BBBB")).await,
+            HostKeyDecision::Reject
+        );
+        assert_eq!(v.known_algorithms("h", 22).await, ["ssh-ed25519"]);
+    }
 
     #[test]
     fn host_key_info_uses_openssh_formats() {

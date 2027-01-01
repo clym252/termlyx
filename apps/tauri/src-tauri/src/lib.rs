@@ -4,6 +4,7 @@
 //! * [`autolock`]: locks the vault after time away from the front.
 //! * [`commands`]: sessions (shells on vault hosts or local ptys).
 //! * [`vault_cmds`]: vault lifecycle, entities, import, keys.
+//! * [`key_install_cmds`]: installs a stored key's public half on a host.
 //! * [`sync_cmds`]: sync (enable, join, devices, status), password change
 //!   support and conflicts.
 //! * [`sftp_cmds`], [`forward_cmds`], [`prompt_cmds`]: SFTP and transfers,
@@ -31,6 +32,7 @@ pub mod forward_cmds;
 #[cfg(target_os = "ios")]
 mod ios;
 pub mod keepalive;
+pub mod key_install_cmds;
 #[cfg(desktop)]
 pub mod menu;
 pub mod migrate;
@@ -181,6 +183,8 @@ macro_rules! handlers {
             vault_cmds::effective_settings,
             vault_cmds::import_ssh_config,
             vault_cmds::key_generate,
+            key_install_cmds::key_install_target,
+            key_install_cmds::key_install,
             vault_cmds::key_import,
             vault_cmds::key_export_private,
             vault_cmds::key_save_private,

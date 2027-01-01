@@ -6,6 +6,7 @@ import { clearClipboardLater, copyText } from "../ui/clipboard";
 import { Dialog } from "../ui/Dialog";
 import { describeError } from "../ui/errors";
 import { field } from "../vault/password";
+import { InstallKeyDialog } from "./InstallKeyDialog";
 
 interface KeyEditorProps {
   sshKey: SshKey;
@@ -15,9 +16,9 @@ interface KeyEditorProps {
 }
 
 /**
- * A key's details: label (the only editable field), public key,
- * fingerprint. Exporting the private key asks for the master password
- * again. On the desktop the backend saves it through the native save dialog
+ * A key's details: label (the only editable field), public key (which can be
+ * installed on a host from here), fingerprint. Exporting the private key asks
+ * for the master password again. On the desktop the backend saves it through the native save dialog
  * and it never reaches the page; on a phone or tablet it goes straight to
  * the clipboard, which is cleared after a minute if it still holds the key.
  * The key and the password are never kept in the UI.
@@ -27,6 +28,7 @@ export function KeyEditor({ sshKey, onClose, onSaved }: KeyEditorProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -112,6 +114,11 @@ export function KeyEditor({ sshKey, onClose, onSaved }: KeyEditorProps) {
                 onFocus={(e) => e.currentTarget.select()}
               />
             </label>
+            <div className="row">
+              <button type="button" onClick={() => setInstalling(true)} disabled={busy}>
+                Install on a server…
+              </button>
+            </div>
             <dl className="key-facts">
               <dt className="muted small">Fingerprint</dt>
               <dd className="mono fingerprint">{sshKey.fingerprint}</dd>
@@ -141,6 +148,7 @@ export function KeyEditor({ sshKey, onClose, onSaved }: KeyEditorProps) {
           </div>
         </form>
       </Dialog>
+      {installing && <InstallKeyDialog sshKey={sshKey} onClose={() => setInstalling(false)} />}
       {exporting && (
         <Dialog title="Export private key" onClose={busy ? undefined : () => setExporting(false)}>
           <form className="form" onSubmit={(e) => void exportPrivate(e)}>

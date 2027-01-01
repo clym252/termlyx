@@ -29,6 +29,9 @@ use tether_app_lib::commands::{
 };
 use tether_app_lib::forward_cmds::ForwardStatusEntry;
 use tether_app_lib::keepalive::{KeepAliveStatus, LocationDriver, Permission};
+use tether_app_lib::key_install_cmds::{
+    KeyInstallOutcome, KeyInstallTargetDto, KeyInstalledDto, KeySignIn,
+};
 use tether_app_lib::prompt_cmds::{PromptEvent, PromptWithdrawn};
 use tether_app_lib::sftp_cmds::{
     EnqueuedTransfer, LocalEntryDto, RemoteEntryDto, TransferEventPayload,
@@ -474,6 +477,23 @@ fn output_samples() -> Vec<(&'static str, Value)> {
             "KeyExport",
             to(&KeyExport {
                 private_openssh: "PEM".into(),
+            }),
+        ),
+        (
+            "KeyInstallTarget",
+            to(&KeyInstallTargetDto {
+                host_id: uid(),
+                address: "h".into(),
+                port: 22,
+                username: "u".into(),
+                uses_key: false,
+            }),
+        ),
+        (
+            "KeyInstalled",
+            to(&KeyInstalledDto {
+                outcome: KeyInstallOutcome::Added,
+                sign_in: KeySignIn::Accepted,
             }),
         ),
         (
@@ -2000,6 +2020,72 @@ async fn keys_generate_import_export() {
         .unwrap();
     assert_eq!(renamed["label"], json!("renamed"));
     assert_eq!(renamed["fingerprint"], json!(generated.fingerprint));
+}
+
+/// The account shown is the one the host's settings lead to, and an install
+/// for anything else is refused before a connection is made.
+#[tokio::test]
+async fn key_install_names_the_account_and_refuses_a_changed_one() {
+    let h = harness();
+    created(&h).await;
+    let state = &h.state;
+    let key = state
+        .key_generate(KeyAlgoDto::Ed25519, "laptop".into(), None)
+        .await
+        .unwrap();
+    let login = state
+        .upsert_entity(
+            "identity",
+            json!({"label": "ops", "username": "deploy", "password": fresh_password()}),
+        )
+        .await
+        .unwrap();
+    let host = state
+        .upsert_entity(
+            "host",
+            json!({"label": "web", "address": "192.0.2.10",
+                "settings": {"port": 2200, "identityId": login["id"]}}),
+        )
+        .await
+        .unwrap();
+    let host_id: Uuid = host["id"].as_str().unwrap().parse().unwrap();
+
+    let target = state.key_install_target(key.id, host_id).await.unwrap();
+    assert_eq!(
+        target,
+        KeyInstallTargetDto {
+            host_id,
+            address: "192.0.2.10".into(),
+            port: 2200,
+            username: "deploy".into(),
+            uses_key: false,
+        }
+    );
+    for (key_id, host_id) in [(uid(), host_id), (key.id, uid())] {
+        let e = state.key_install_target(key_id, host_id).await.unwrap_err();
+        assert_eq!(e.code, "notFound");
+    }
+
+    // The confirmed account is still the host's: it connects (the fake refuses).
+    let e = state.key_install(key.id, target.clone()).await.unwrap_err();
+    assert_eq!(e.code, "channel", "{e}");
+
+    // The host's login now is the key itself: another account, not installed.
+    state
+        .upsert_entity(
+            "identity",
+            json!({"id": login["id"], "label": "ops", "username": "root", "keyId": key.id}),
+        )
+        .await
+        .unwrap();
+    let e = state.key_install(key.id, target).await.unwrap_err();
+    assert_eq!(e.code, "targetChanged", "{e}");
+    let now = state.key_install_target(key.id, host_id).await.unwrap();
+    assert_eq!((now.username.as_str(), now.uses_key), ("root", true));
+
+    state.vault_lock().await.unwrap();
+    let e = state.key_install(key.id, now).await.unwrap_err();
+    assert_eq!(e.code, "locked");
 }
 
 #[tokio::test]

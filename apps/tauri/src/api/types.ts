@@ -55,6 +55,9 @@ export type ErrorCode =
   | "needsPassphrase"
   | "badPassphrase"
   | "key"
+  // keyInstall: the host changed since it was confirmed; the server did not take the key
+  | "targetChanged"
+  | "keyInstall"
   | "shell"
   // local files on iOS: a path outside Tether's folder; a command this platform lacks
   | "outsideFolder"
@@ -345,6 +348,23 @@ export type KeyAlgo = "ed25519" | "ecdsaP256" | "ecdsaP384" | "ecdsaP521" | "rsa
 /** The one deliberate private-key egress. */
 export interface KeyExport {
   privateOpenssh: string;
+}
+
+/** The server account a public key would be installed on. */
+export interface KeyInstallTarget {
+  hostId: Id;
+  address: string;
+  port: number;
+  username: string;
+  /** The host already signs in with this very key. */
+  usesKey: boolean;
+}
+
+export interface KeyInstalled {
+  /** `present`: it was there already and the server was not changed. */
+  outcome: "added" | "present";
+  /** A sign-in with only this key: `refused` also when the server wants more than a key. */
+  signIn: "accepted" | "refused" | "untested";
 }
 
 // -- sessions -----------------------------------------------------------
@@ -880,6 +900,14 @@ export interface TetherApi {
    * when the dialog was cancelled. Desktop.
    */
   keySavePrivate(id: Id, password: string): Promise<string | null>;
+  /** The server and account that installing the key on the host would change. Does not connect. */
+  keyInstallTarget(keyId: Id, hostId: Id): Promise<KeyInstallTarget>;
+  /**
+   * Adds the key's public half to `~/.ssh/authorized_keys` of the account the
+   * user confirmed, over the host's connection (which may raise prompts), then
+   * tries a sign-in with it. `targetChanged` when the host now leads elsewhere.
+   */
+  keyInstall(keyId: Id, target: KeyInstallTarget): Promise<KeyInstalled>;
   knownHostsImport(path: string): Promise<KnownHostsImportReport>;
   /** The native "open file" dialog; the chosen path, or `null` when cancelled. */
   pickFile(options?: PickFileOptions): Promise<string | null>;
@@ -1122,6 +1150,8 @@ export const DTO_FIELDS: Record<string, readonly string[]> = {
   SkippedEntry: fields<SkippedEntry>()("name", "reason"),
   KnownHostsImportReport: fields<KnownHostsImportReport>()("added", "alreadyKnown"),
   KeyExport: fields<KeyExport>()("privateOpenssh"),
+  KeyInstallTarget: fields<KeyInstallTarget>()("hostId", "address", "port", "username", "usesKey"),
+  KeyInstalled: fields<KeyInstalled>()("outcome", "signIn"),
   OpenedSession: fields<OpenedSession>()("sessionId"),
   SessionClosed: fields<SessionClosed>()("reason", "exitStatus"),
   "SessionTarget.host": fields<Variant<SessionTarget, "kind", "host">>()("kind", "hostId", "reattachTmux"),
